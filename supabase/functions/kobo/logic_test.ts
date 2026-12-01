@@ -152,9 +152,9 @@ Deno.test('a place the Kobo has not seen goes dated after its opening stamp', ()
   const own = { state: lastNight, device: 'kobo:1' }
   const now = new Date('2026-11-05T20:05:04Z')
   const s = offerNewer(readingState(book, pos, map, own), pos, own, now)
-  assertEquals(s.CurrentBookmark.LastModified, '2026-11-05T20:06:04Z')
-  assertEquals(s.LastModified, '2026-11-05T20:06:04Z')
-  assertEquals(s.PriorityTimestamp, '2026-11-05T20:06:04Z')
+  assertEquals(s.CurrentBookmark.LastModified, '2026-11-05T20:35:04Z')
+  assertEquals(s.LastModified, '2026-11-05T20:35:04Z')
+  assertEquals(s.PriorityTimestamp, '2026-11-05T20:35:04Z')
   assertEquals(s.CurrentBookmark.Location.Value, 'kobo.3.1')  // the place itself is unchanged
   assertEquals(s.StatusInfo.LastModified, '2026-11-05T19:34:07Z')  // status keeps its real time
   // Handed to it, and it reported since a bookmark dated after that (took it, declined and
@@ -166,19 +166,19 @@ Deno.test('a place the Kobo has not seen goes dated after its opening stamp', ()
   // taken; then its report of the old page, stamped on opening, before the offer. Not had:
   // offered again at its next request.
   const opening = { ...had, state: { ...lastNight, CurrentBookmark: { ...lastNight.CurrentBookmark, LastModified: '2026-11-05T20:04:59Z' } } }
-  assertEquals(offerNewer(readingState(book, pos, map, opening), pos, opening, now).CurrentBookmark.LastModified, '2026-11-05T20:06:04Z')
+  assertEquals(offerNewer(readingState(book, pos, map, opening), pos, opening, now).CurrentBookmark.LastModified, '2026-11-05T20:35:04Z')
   // Handed but no report after it yet: still offered.
   const asked = { ...had, state_at: '2026-11-05T02:22:02Z' }
-  assertEquals(offerNewer(readingState(book, pos, map, asked), pos, asked, now).CurrentBookmark.LastModified, '2026-11-05T20:06:04Z')
+  assertEquals(offerNewer(readingState(book, pos, map, asked), pos, asked, now).CurrentBookmark.LastModified, '2026-11-05T20:35:04Z')
   // A report freshly dated that got here before it asked: never handed, so offered.
   const woke = { state: { ...lastNight, CurrentBookmark: { ...lastNight.CurrentBookmark, LastModified: '2026-11-05T20:05:03Z' } }, device: 'kobo:1', state_at: '2026-11-05T20:05:03Z' }
-  assertEquals(offerNewer(readingState(book, pos, map, woke), pos, woke, now).CurrentBookmark.LastModified, '2026-11-05T20:06:04Z')
+  assertEquals(offerNewer(readingState(book, pos, map, woke), pos, woke, now).CurrentBookmark.LastModified, '2026-11-05T20:35:04Z')
   // It had an earlier place from the phone; the phone read on since: the new one is offered.
   const earlier = { ...had, offered: '2026-11-05T18:00:00Z', offered_at: '2026-11-05T18:10:00Z' }
-  assertEquals(offerNewer(readingState(book, pos, map, earlier), pos, earlier, now).CurrentBookmark.LastModified, '2026-11-05T20:06:04Z')
+  assertEquals(offerNewer(readingState(book, pos, map, earlier), pos, earlier, now).CurrentBookmark.LastModified, '2026-11-05T20:35:04Z')
   // Never reported: offered. Its own place: handed back as it is.
   const none = { state: null, device: 'kobo:1' }
-  assertEquals(offerNewer(readingState(book, pos, map, none), pos, none, now).CurrentBookmark.LastModified, '2026-11-05T20:06:04Z')
+  assertEquals(offerNewer(readingState(book, pos, map, none), pos, none, now).CurrentBookmark.LastModified, '2026-11-05T20:35:04Z')
   const mine = { ...pos, device: 'kobo:1' }
   const back = readingState(book, mine, map, own)
   assertEquals(offerNewer(back, mine, own, now), back)

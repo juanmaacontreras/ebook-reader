@@ -98,6 +98,18 @@
   guess: the book is still opening), and whether a Kobo left idle on a page after
   declining gets asked again each minute. A side effect, wanted: a Kobo read offline
   *behind* the phone's place ("behind: kept") is offered that place.
+- **Only while its Wi-Fi is up (2026-11-30)**: kobo_log 2026-11-16 to 11-30: every request
+  follows a `v1/initialization`, i.e. the device talks only while its Wi-Fi is up (on waking).
+  The place offered on waking, with the book already open, was never taken (6 of 6); it was
+  taken only when the book was closed and opened again while still online (two `GET state`
+  ~2 s apart, then a report of that place). Reopened after the Wi-Fi went down, it asks
+  nothing (11-28, 11-30: one request, then silence). Two changes: (1) its old page reported
+  again (closing the book) no longer counts as having had the place: `state_at` is written
+  only on a report that moved the place (11-16 20:08 lost the reopening that way); (2) the
+  offer goes 30 min ahead (`OFFER_AHEAD_MS`), in case the device keeps the answer it got on
+  waking and compares it on an offline reopening. **Not known yet** whether it does. Safe
+  either way: every device time is capped at now (`deviceTime`). Workaround that always
+  worked: on waking, close and reopen the book within ~30 s.
 - **Subject as series (2026-11-10, not deployed, not seen on the device)**: a book with
   `books.subject` goes with `Series` in its metadata (name = the subject, number = its
   place among that subject's books by `added_at`; `seriesId`, `seriesNumbers` in

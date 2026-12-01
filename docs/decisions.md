@@ -399,3 +399,9 @@
   the "Agregar libros" button over a cover, four unlabeled header icons, the native checkbox in
   reading settings, the cut title in the phone's reader bar) is not built.
 
+- 2026-11-30: **Kobo, phone place not offered at home (third time).** The user read on the
+  phone (work Wi-Fi, then mobile data), opened the book on the Kobo at home, no dialog, also
+  after leaving and reopening the book. kobo_log: one `GET state` on waking (offered as new),
+  then nothing. Found the device asks only while its Wi-Fi is up; fixed the old-page report
+  counting as "had it" and moved the offer 30 min ahead (docs/kobo.md, "Only while its Wi-Fi
+  is up"). No new battery cost (decision 2026-11-11 holds).

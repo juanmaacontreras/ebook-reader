@@ -171,17 +171,22 @@ def main() -> None:
         _, _, got = http("GET", f"{base}/v1/library/{bid}/state", headers=kobo)
         check(ahead(got), "…and after a report stamped before the offer (kobo_log 2026-11-10 15:14)")
         time.sleep(2.1)
-        report("kobo.3.2", 7, "Reading", datetime.now(timezone.utc))  # declined: still on its page
+        report("kobo.3.2", 7, "Reading", datetime.now(timezone.utc))  # the book closed on its old page
         _, _, got = http("GET", f"{base}/v1/library/{bid}/state", headers=kobo)
-        check(got[0]["CurrentBookmark"]["Location"]["Value"] == "kobo.5.1" and not ahead(got), "once it reported after the offer: the place with its real time")
+        check(ahead(got), "…and after its old page reported again after the offer (kobo_log 2026-11-16 20:08)")
+        check(ahead(got) and datetime.fromisoformat(got[0]["CurrentBookmark"]["LastModified"].replace("Z", "+00:00"))
+              > datetime.now(timezone.utc) + timedelta(minutes=25), "…dated half an hour ahead")
 
         pos_q = f"select section, sentence, device from positions where book_id = {lit(bid)}"
         later = lambda: (time.sleep(1.1), datetime.now(timezone.utc))[1]  # noqa: E731 (the device writes whole seconds)
         print("kobo: picked up before taking the phone's place")
-        report("kobo.4.1", 8, "Reading", later())
+        report("kobo.4.1", 8, "Reading", later())  # declined and read on
         pos = sql(pos_q)[0]
         check(pos["device"] == "phone-e2e" and (pos["section"], pos["sentence"]) == (s2["i"], 4),
               "reading on behind the phone's newer place doesn't take it back")
+        _, _, got = http("GET", f"{base}/v1/library/{bid}/state", headers=kobo)
+        check(got[0]["CurrentBookmark"]["Location"]["Value"] == "kobo.5.1" and not ahead(got),
+              "declined and read on: the place with its real time, not offered again")
         report("kobo.5.1", 8, "Reading", later(), fl["p"])
         pos = sql(pos_q)[0]
         check(pos["device"].startswith("kobo:") and (pos["section"], pos["sentence"]) == (s2["i"], 4), "taking the phone's place: in sync")

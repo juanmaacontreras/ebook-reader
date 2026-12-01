@@ -505,7 +505,9 @@ async function putState(req: Request, dev: Device, asked: string): Promise<Route
   writes.push(rest('kobo_books?on_conflict=device_id,book_id', {
     method: 'POST', prefer: 'resolution=merge-duplicates',
     body: JSON.stringify({
-      device_id: dev.id, book_id: id, state: incoming, state_at: now.toISOString(),
+      // state_at: when it last reported a move (or a status that moved the place), the
+      // only report that shows it had a place it was offered (logic.ts, hadPlace).
+      device_id: dev.id, book_id: id, state: incoming, ...(moved || start ? { state_at: now.toISOString() } : {}),
       ...(resending ? {} : { confirmed_at: now.toISOString() }),
       ...(left === told ? {} : { told: left }),
     }),
