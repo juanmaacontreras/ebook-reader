@@ -243,7 +243,16 @@ export function readingState(book: AtrilBook, position: AtrilPosition | null, ma
 // then came the report of its old page, stamped on opening (before the offer),
 // and the next request, 30 s later, got the place with its real time: ignored.
 // Only a page turned on the phone, a newer place, was offered again.
-export const OFFER_AHEAD_MS = 60_000
+// Since 2026-11-30 a report counts only if it moved the device's place (`state_at` is
+// written only then, index.ts putState): its old page reported again on closing the
+// book is not having had the place (kobo_log 2026-11-16 20:08: offered on waking, not
+// taken, the book closed, its old page reported, and the reopening got the real time).
+// And the offer goes 30 min ahead, not 1: the Kobo talks only while its Wi-Fi is up
+// (every request follows a v1/initialization), the answer on waking is never taken (six
+// times out of six, 2026-11-16 to 11-30), and a book reopened after the Wi-Fi went down
+// asks nothing (11-28, 11-30). If the device keeps that answer, a reopening within 30
+// min still finds it newer than its own bookmark (not confirmed on the device).
+export const OFFER_AHEAD_MS = 30 * 60_000
 export interface Own { state: KoboState | null; device: string; state_at?: string | null; offered?: string | null; offered_at?: string | null }
 export function hadPlace(position: AtrilPosition, own: Own): boolean {
   if (!own.offered || !own.offered_at || !own.state_at) return false
