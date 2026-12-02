@@ -135,7 +135,7 @@ export async function readerScreen(root: HTMLElement, bookId: string, goBack: ()
 
   // ---- Position -------------------------------------------------------------
   const pace = await habitualPace(langOf(book))
-  const tracker = new SessionTracker(book.id, wordIndex(manifest), pace)
+  const tracker = new SessionTracker(book.id, wordIndex(manifest), pace, () => narr?.rate ?? 1)
   const left = wordsLeft(manifest)
   const onHidden = () => { if (document.visibilityState === 'hidden') { tracker.interrupt(); void tracker.save() } }
   document.addEventListener('visibilitychange', onHidden)

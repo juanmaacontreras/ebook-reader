@@ -405,3 +405,9 @@
   then nothing. Found the device asks only while its Wi-Fi is up; fixed the old-page report
   counting as "had it" and moved the offer 30 min ahead (docs/kobo.md, "Only while its Wi-Fi
   is up"). No new battery cost (decision 2026-11-11 holds).
+
+- **2026-12-02 — Listening speed measured at 1×.** Juanma felt he reads faster than the
+  voice, yet stats said 204 ppm reading vs 222 listening "a 1×". The listening figure mixed
+  every rate used in the last 90 days and labeled it with the current one. Now 'listen' rows
+  store `pace_words`/`pace_seconds` normalized to 1× (seconds × rate), the stats show that
+  speed × the current rate; older listen rows (no pace) no longer count.

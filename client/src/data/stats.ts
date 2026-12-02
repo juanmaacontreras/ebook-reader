@@ -43,7 +43,7 @@ export interface Stats {
   daily: Map<string, Split>                   // local date key → seconds
   finished: Book[]                            // this year, newest first
   goal: number | null
-  pace: { read: LangPace[]; listen: number | null }  // words per minute; read per language, most read first
+  pace: { read: LangPace[]; listen: number | null }  // words per minute; read per language, most read first; listen at the current rate
   rate: number
   left: { book: Book; read: number | null; listen: number | null }[]  // seconds
   hours: number[]                             // seconds per hour of day
@@ -84,7 +84,7 @@ export async function loadStats(): Promise<Stats> {
       if (!b) byBook.set(s.book_id, { seconds: s.seconds, first: start, last: end })
       else { b.seconds += s.seconds; if (start < b.first) b.first = start; if (end > b.last) b.last = end }
     }
-    if (s.kind === 'listen' && start.getTime() > since && s.words > 0) { listen[0] += s.words; listen[1] += s.seconds }
+    if (s.kind === 'listen' && start.getTime() > since && s.pace_seconds > 0) { listen[0] += s.pace_words; listen[1] += s.pace_seconds }
   }
   const wpm = ([w, sec]: number[]) => sec >= PACE_MIN_SECONDS ? Math.round(w / (sec / 60)) : null
 
@@ -110,12 +110,13 @@ export async function loadStats(): Promise<Stats> {
     })
     .sort((a, b) => (b.last?.getTime() ?? 0) - (a.last?.getTime() ?? 0))
 
-  const p = { read, listen: wpm(listen) }
   const habitual = (b: Book) => {
     const ss = langs.get(langOf(b)) ?? []
     return wpm(ss.filter(s => Date.parse(s.started_at) > since).reduce((a, s) => [a[0] + s.pace_words, a[1] + s.pace_seconds], [0, 0]))
   }
   const rate = (await kv.get<number>('rate')) ?? 1
+  const at1x = wpm(listen)
+  const p = { read, listen: at1x ? Math.round(at1x * rate) : null }
   const left: Stats['left'] = []
   for (const b of lib.filter(b => b.status === 'reading')) {
     const words = await wordsLeft(b)

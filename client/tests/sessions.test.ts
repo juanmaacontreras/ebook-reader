@@ -130,6 +130,21 @@ describe('SessionTracker', () => {
     expect(new Set(saved.map(r => r.id)).size).toBe(2)
     expect(saved.find(r => r.kind === 'listen')!.seconds).toBe(20)
   })
+
+  it('records listening speed as at 1×, whatever the playback rate', async () => {
+    let rate = 1.5
+    const tr = new SessionTracker('b1', wordIndex(manifest), null, () => rate)
+    await tr.activity('listen', { section: 2, sentence: 1 })
+    for (let k = 2; k <= 4; k++) {   // 10 words every 2 s at 1.5× = 3 s at 1×
+      vi.advanceTimersByTime(2000)
+      await tr.activity('listen', { section: 2, sentence: k })
+    }
+    rate = 1
+    vi.advanceTimersByTime(3000)
+    await tr.activity('listen', { section: 2, sentence: 5 })
+    await tr.close()
+    expect(last()).toMatchObject({ seconds: 9, words: 40, pace_words: 40, pace_seconds: 12 })
+  })
 })
 
 describe('withEreaderPace', () => {

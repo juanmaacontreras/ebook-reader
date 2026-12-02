@@ -28,6 +28,10 @@
 // place both carry over, so a first "1 min, 0 words" belongs with the next
 // report), and a block counts when it is long enough for the whole minutes to
 // matter little and its speed is believable next to the app's.
+//
+// Listening speed uses the same two columns on 'listen' rows, normalized to
+// the voice at 1×: words heard, and the time they would have taken at 1×
+// (seconds × the playback rate then). Rows from before this have none.
 
 import { isAndroid, isTauri } from '../platform'
 import { db } from './db'
@@ -148,7 +152,8 @@ export class SessionTracker {
   private tainted = false
 
   /** habitual: reading speed in this book's language (habitualPace), null while unknown. */
-  constructor(private bookId: string, private wordsAt: (section: number, sentence: number) => number | null, private habitual: number | null = null) {}
+  constructor(private bookId: string, private wordsAt: (section: number, sentence: number) => number | null, private habitual: number | null = null,
+    private rate: () => number = () => 1) {}
 
   /** The app went to the background: the page being read doesn't count at all. */
   interrupt(): void { this.interrupted = true }
@@ -203,7 +208,11 @@ export class SessionTracker {
         if (!this.tainted && dt > 0 && cleanPace(dw / (dt / 60), this.habitual)) { r.pace_words += dw; r.pace_seconds += dt }
         this.restart(now, w)
       }
-    } else if (kind === 'listen') this.anchor = null
+    } else if (kind === 'listen') {
+      this.anchor = null
+      if (!idle && gap > 0) r.pace_seconds += gap * this.rate()
+      if (forward) r.pace_words += d
+    }
     if (w !== null) this.lastWords = w
     this.last = now
     if (now - this.lastSave > SAVE_MS) await this.save()
