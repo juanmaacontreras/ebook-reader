@@ -308,17 +308,29 @@ export async function readerScreen(root: HTMLElement, bookId: string, goBack: ()
   }
   dock.append(selbar, navrow)
 
+  // The toolbars the selection brought up go away with it: after picking a
+  // color (or copy, or close) the page is back as it was.
+  let chromeBySelection = false
+  const endSelection = (sel: Selection) => {
+    clearTimeout(selTimer)
+    sel.removeAllRanges()
+    selbar.classList.add('hidden')
+    if (chromeBySelection) { chromeBySelection = false; setChrome(false) }
+  }
   const showSelection = (doc: Document, index: number) => {
     const sel = doc.getSelection()
     const text = sel?.toString().trim() ?? ''
-    if (!sel || sel.isCollapsed || !text) { selbar.classList.add('hidden'); return }
+    if (!sel || sel.isCollapsed || !text) {
+      selbar.classList.add('hidden')
+      if (chromeBySelection) { chromeBySelection = false; if (chromeOn) setChrome(false) }
+      return
+    }
     const range = sel.getRangeAt(0).cloneRange()
     const save = async (color: HighlightColor, withNote = false) => {
       const cfi = view.getCFI(index, range)
       const chapter = manifest?.sections.find(s => s.i === index)?.label ?? lastLoc?.tocItem?.label ?? null
+      endSelection(sel)
       const row = await highlights.add({ book_id: book.id, cfi, text, color, section: index, chapter })
-      sel.removeAllRanges()
-      selbar.classList.add('hidden')
       await loadHighlights()
       if (withNote) editHighlight(row, true)
     }
@@ -326,11 +338,11 @@ export async function readerScreen(root: HTMLElement, bookId: string, goBack: ()
       HIGHLIGHT_COLORS.map(c => h('button.hlswatch', { '--c': `var(${HL_VAR[c]})`, 'aria-label': `${t.highlightColor} ${c}`, onclick: () => void save(c) })),
       h('div.sep'),
       h('button.iconbtn.flat', { title: t.addNote, 'aria-label': t.addNote, onclick: () => void save('yellow', true) }, icon('note')),
-      h('button.iconbtn.flat', { title: t.copy, 'aria-label': t.copy, onclick: () => { void navigator.clipboard?.writeText(text); toast(t.copied); sel.removeAllRanges(); selbar.classList.add('hidden') } }, icon('copy')),
+      h('button.iconbtn.flat', { title: t.copy, 'aria-label': t.copy, onclick: () => { void navigator.clipboard?.writeText(text); toast(t.copied); endSelection(sel) } }, icon('copy')),
       h('div.grow'),
-      h('button.iconbtn.flat', { 'aria-label': t.close, onclick: () => { sel.removeAllRanges(); selbar.classList.add('hidden') } }, icon('close')))
+      h('button.iconbtn.flat', { 'aria-label': t.close, onclick: () => endSelection(sel) }, icon('close')))
     selbar.classList.remove('hidden')
-    if (!playerVisible) setChrome(true)
+    if (!playerVisible && !chromeOn) { chromeBySelection = true; setChrome(true) }
   }
 
   // ---- Taps: page turns, chrome, and seek-to-sentence while listening --------
@@ -364,7 +376,24 @@ export async function readerScreen(root: HTMLElement, bookId: string, goBack: ()
     const { doc, index } = e.detail
     docIndex.set(doc, index)
     sentencesOf(index, doc)
-    doc.addEventListener('selectionchange', () => { clearTimeout(selTimer); selTimer = window.setTimeout(() => showSelection(doc, index), 250) })
+    // Selecting on a touch screen never moves the page. foliate-js drags the
+    // page on every touchmove and turns it when a selection reaches past the
+    // visible text; on a phone, dragging a selection handle (or the finger
+    // after a long press) did both, and the pages kept flying. While there is
+    // a selection, touchmove goes to the browser alone (it moves the handle),
+    // and the paginator's turn-on-selection is kept for the mouse only.
+    // Listeners on the window run before the paginator's on the document.
+    const win = doc.defaultView!
+    let lastPointer = 'mouse'
+    win.addEventListener('pointerdown', (ev: PointerEvent) => { lastPointer = ev.pointerType }, true)
+    win.addEventListener('touchstart', () => { lastPointer = 'touch' }, { capture: true, passive: true })
+    const selecting = () => { const s = doc.getSelection(); return !!s && !s.isCollapsed }
+    win.addEventListener('touchmove', (ev: TouchEvent) => { if (selecting()) ev.stopImmediatePropagation() }, { capture: true, passive: true })
+    win.addEventListener('selectionchange', (ev: Event) => {
+      if (lastPointer !== 'mouse' && ev.target === doc) ev.stopImmediatePropagation()
+      clearTimeout(selTimer)
+      selTimer = window.setTimeout(() => showSelection(doc, index), 250)
+    }, true)
     doc.addEventListener('keydown', onKey)
     doc.addEventListener('pointerdown', stayAwake)
     // foliate-js calls preventDefault() on every touchmove to drag the page, and

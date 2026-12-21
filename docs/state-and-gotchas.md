@@ -43,6 +43,14 @@ Not verified yet / to watch:
   every `touchmove` to drag the page, which cancels the `click`: a tap with a few
   px of finger jitter was lost. The reader detects taps from touch events
   (`TAP_SLOP`/`TAP_MS` in `reader.ts`) and ignores the click that may follow.
+- **Pages flying while selecting (2026-12-21, fix not yet confirmed on a device).**
+  foliate-js drags the page on every `touchmove` and turns it when a selection
+  reaches past the visible text (`checkPointerSelection`). On touch, moving a
+  selection handle did both and lost the selection. The reader stops
+  `touchmove` at the iframe's window (capture) while a selection exists, and
+  stops the paginator's `selectionchange` when the last pointer was not a mouse
+  (mouse drag-to-next-page kept). With a selection open, a swipe doesn't turn
+  the page: tap first to drop the selection.
 - **Silent narration (2026-10-26, cause not confirmed on a device).** Covered:
   player errors now reach JS (`error` engine event) and a broken local chapter is
   deleted and downloaded again once; a toast warns when the media volume is 0 and

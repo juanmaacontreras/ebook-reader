@@ -411,3 +411,7 @@
   every rate used in the last 90 days and labeled it with the current one. Now 'listen' rows
   store `pace_words`/`pace_seconds` normalized to 1× (seconds × rate), the stats show that
   speed × the current rate; older listen rows (no pace) no longer count.
+- **2026-12-21 — Selection on touch, and the bar after a color.** Juanma: dragging a
+  selection on the phone/tablet turned pages over and over; and picking a highlight color
+  should make the menu go away. Now a selection never moves the page on touch, and a color,
+  copy or close hides the bar and the toolbars the selection had brought up.
