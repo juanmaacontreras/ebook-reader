@@ -301,6 +301,9 @@ export async function readerScreen(root: HTMLElement, bookId: string, goBack: ()
 
   // ---- Selection → highlight bar ---------------------------------------------
   let selTimer: number | undefined
+  // Scroll positions held while a touch selection is open (see "Pages flying while selecting").
+  let pin: { el: Element; left: number; top: number }[] | null = null
+  const pinned = new WeakSet<Element>()
   const selbar = h('div.card.selbar.hidden')
   const navrow = h('div.card.navrow')
   const slider = h('input', { type: 'range', min: '0', max: '1', step: '0.001', value: '0' }) as HTMLInputElement
@@ -323,6 +326,7 @@ export async function readerScreen(root: HTMLElement, bookId: string, goBack: ()
   let chromeBySelection = false
   const endSelection = (sel: Selection) => {
     clearTimeout(selTimer)
+    pin = null
     sel.removeAllRanges()
     selbar.classList.add('hidden')
     if (chromeBySelection) { chromeBySelection = false; setChrome(false) }
@@ -399,8 +403,21 @@ export async function readerScreen(root: HTMLElement, bookId: string, goBack: ()
     win.addEventListener('touchstart', () => { lastPointer = 'touch' }, { capture: true, passive: true })
     const selecting = () => { const s = doc.getSelection(); return !!s && !s.isCollapsed }
     win.addEventListener('touchmove', (ev: TouchEvent) => { if (selecting()) ev.stopImmediatePropagation() }, { capture: true, passive: true })
+    // The browser itself scrolls to keep a dragged handle in view, and here
+    // scrolling is turning pages: a touch selection pins the page where it
+    // started (the paginator's scroll container and the book's own document)
+    // until it is dropped.
+    const box = (() => { let e: Element | null = doc.defaultView?.frameElement ?? null; while (e && e.id !== 'container') e = e.parentElement; return e })()
+    const scrollers = [box, doc.scrollingElement].filter((e): e is Element => !!e)
+    const hold = () => { if (pin) for (const p of pin) if (p.el.scrollLeft !== p.left || p.el.scrollTop !== p.top) { p.el.scrollLeft = p.left; p.el.scrollTop = p.top } }
+    if (box && !pinned.has(box)) { pinned.add(box); box.addEventListener('scroll', hold) }
+    win.addEventListener('scroll', hold)
     win.addEventListener('selectionchange', (ev: Event) => {
-      if (lastPointer !== 'mouse' && ev.target === doc) ev.stopImmediatePropagation()
+      if (lastPointer !== 'mouse' && ev.target === doc) {
+        ev.stopImmediatePropagation()
+        if (!selecting()) pin = null
+        else pin ??= scrollers.map(el => ({ el, left: el.scrollLeft, top: el.scrollTop }))
+      } else pin = null
       clearTimeout(selTimer)
       selTimer = window.setTimeout(() => showSelection(doc, index), 250)
     }, true)
