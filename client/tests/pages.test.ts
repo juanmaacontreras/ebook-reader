@@ -70,3 +70,23 @@ describe('chapter heading', () => {
     expect(chapterHeading(new Map([[0, 'Ciudad'], [1, 'Mar']]), 1)).toBe('2. Mar')
   })
 })
+
+describe('PageCounter across visits', () => {
+  it('a later visit picks up the pages measured before, and its own measures win', () => {
+    const first = new PageCounter([4000, 4000, 4000, 4000])
+    first.measure(0, 5)
+    expect(first.measure(0, 5)).toBe(false)
+    expect(first.measure(1, 4)).toBe(true)
+    const second = new PageCounter([4000, 4000, 4000, 4000])
+    second.measure(1, 6)
+    second.restore(first.measured())
+    expect(second.measured()).toEqual([[1, 6], [0, 5]])
+    // the total no longer rests on one chapter only
+    expect(second.at(3, 1)!.total).toBe(5 + 6 + 2 * Math.ceil(4000 / (8000 / (4.5 + 5.5))))
+  })
+  it('ignores sections the book no longer has', () => {
+    const pc = new PageCounter([1000])
+    pc.restore([[0, 2], [7, 9]])
+    expect(pc.measured()).toEqual([[0, 2]])
+  })
+})

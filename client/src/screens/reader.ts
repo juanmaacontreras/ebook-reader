@@ -8,6 +8,7 @@ import { sectionLabels } from '../book/manifest'
 import type { Hit } from '../book/search'
 import { segmentDocument, sentenceAt, type SentenceRange } from '../book/sentences'
 import { loadManifest } from '../data/files'
+import { kv } from '../data/db'
 import { books, deviceId, highlights, positions } from '../data/store'
 import { habitualPace, langOf, SessionTracker, wordIndex } from '../data/sessions'
 import { readingSeconds, wordsLeft } from '../book/left'
@@ -234,6 +235,7 @@ export async function readerScreen(root: HTMLElement, bookId: string, goBack: ()
   // renderer counts screens of the current section, minus its two padding
   // pages; the book's are estimated (book/pages.ts). Scrolled: the percentage.
   let layoutKey = ''
+  const pagesKey = (layout: string) => `pages:${book.sha256}:${layout}`  // a replaced EPUB starts over
   const updateFooter = (loc: Location) => {
     const r = view.renderer
     const section = loc.section?.current ?? currentDoc()?.index ?? 0
@@ -246,10 +248,18 @@ export async function readerScreen(root: HTMLElement, bookId: string, goBack: ()
     }
     const p = prefs()
     const key = [innerWidth, innerHeight, p.font, p.fontSize, p.spacing, p.margins, p.justify].join('|')
-    if (key !== layoutKey) { layoutKey = key; pageCounter.reset() }
+    if (key !== layoutKey) {
+      layoutKey = key
+      pageCounter.reset()
+      void kv.get<[number, number][]>(pagesKey(key)).then(saved => {
+        if (!saved || key !== layoutKey) return
+        pageCounter.restore(saved)
+        if (lastLoc) updateFooter(lastLoc)
+      })
+    }
     const total = r.pages - 2
     const page = Math.min(Math.max(r.page, 1), total)
-    pageCounter.measure(section, total)
+    if (pageCounter.measure(section, total)) void kv.set(pagesKey(key), pageCounter.measured())
     headRight.textContent = t.pageOf(page, total)
     const inBook = pageCounter.at(section, page)
     footRight.textContent = inBook ? t.pageOf(inBook.page, inBook.total) : ''
