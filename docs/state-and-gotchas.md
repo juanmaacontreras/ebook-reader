@@ -51,6 +51,12 @@ Not verified yet / to watch:
   stops the paginator's `selectionchange` when the last pointer was not a mouse
   (mouse drag-to-next-page kept). With a selection open, a swipe doesn't turn
   the page: tap first to drop the selection.
+  That was not enough on the phone (v123, user: "me mueve como dos páginas"):
+  the browser itself scrolls to keep a dragged handle in view, and the
+  paginator's scroll container is the pages. A touch selection now pins the
+  container's (and the book document's) scroll where it started until it is
+  dropped (`pin` in `reader.ts`). Reproduced headless by scrolling the
+  container during a selection: 2 pages before, none after.
 - **Silent narration (2026-10-26, cause not confirmed on a device).** Covered:
   player errors now reach JS (`error` engine event) and a broken local chapter is
   deleted and downloaded again once; a toast warns when the media volume is 0 and
