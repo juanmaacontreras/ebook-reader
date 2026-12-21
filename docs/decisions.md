@@ -415,3 +415,11 @@
   selection on the phone/tablet turned pages over and over; and picking a highlight color
   should make the menu go away. Now a selection never moves the page on touch, and a color,
   copy or close hides the bar and the toolbars the selection had brought up.
+- **2026-12-21 — Book page total kept between visits.** Juanma: the book's total pages
+  "varía", different numbers every time he looks. Cause: the estimate (`book/pages.ts`)
+  started over on every opening, calibrated on the open chapter alone (a chapter of
+  dialogue holds few characters a page, so the whole book looked several times longer).
+  Measured on a test book: 76 pages after reading, 490 when reopened. Now each device keeps
+  the pages it measured per EPUB (`sha256`) and layout in `kv` (`pages:<sha>:<layout>`); a
+  reopened book starts from them. The total can still settle while new chapters are first
+  opened; a layout change (font, size, margins, window, rotation) still measures anew.

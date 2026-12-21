@@ -3,6 +3,8 @@
 // book's pages are estimated from text length: sections already seen count
 // their real pages, the rest their characters over the characters a page
 // holds here (measured on the sections seen). Layout changes start over.
+// The reader keeps what it measured per book and layout (on this device), so
+// the total doesn't start from one chapter's guess each time the book opens.
 
 /** Below this many pages a section says little about a page's capacity (a title page, a short note). */
 const MIN_PAGES_TO_CALIBRATE = 2
@@ -18,8 +20,20 @@ export class PageCounter {
   /** The layout changed (font, size, margins, window): pages measured so far no longer hold. */
   reset() { this.seen.clear() }
 
-  /** Section i is laid out in this many pages. */
-  measure(i: number, pages: number) { if (pages > 0) this.seen.set(i, pages) }
+  /** Section i is laid out in this many pages; true when that is news. */
+  measure(i: number, pages: number): boolean {
+    if (!(pages > 0) || this.seen.get(i) === pages) return false
+    this.seen.set(i, pages)
+    return true
+  }
+
+  /** Pages measured so far, to keep for the next time the book opens at this layout. */
+  measured(): [number, number][] { return [...this.seen] }
+
+  /** Pages measured in an earlier visit at this layout; this visit's own win. */
+  restore(entries: [number, number][]) {
+    for (const [i, p] of entries) if (p > 0 && i >= 0 && i < this.chars.length && !this.seen.has(i)) this.seen.set(i, p)
+  }
 
   private perPage(): number | null {
     let chars = 0, pages = 0
