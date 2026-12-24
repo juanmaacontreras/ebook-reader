@@ -42,6 +42,7 @@ from .engines.kokoro_engine import SPANISH as KOKORO_ES
 from .jobs import Speed, chars, job_sections, runnable
 from .narrate import ChunkCache, Sentence, narrate
 from .supa import Supabase
+from .visit import Visit
 
 ROOT = Path(__file__).resolve().parents[1]
 # VRAM guard: what each engine's process takes on the GPU (measured with
@@ -233,6 +234,8 @@ class Worker:
         self.status_file = self.work / "status.json"
         self.stop_file = self.work / "stop-request"
         self.stop = False
+        # The Linux service sets it: run only while Atril is open or something is left to narrate.
+        self.visit = Visit() if os.environ.get("QUIT_WITH_APP") == "1" else None
 
     # ---- helpers ------------------------------------------------------------------
     def users(self) -> list[str]:
@@ -504,6 +507,9 @@ class Worker:
                         self.db.update("narrations", {"book_id": book["id"]}, {"state": "error", "error": str(e)[:300]})
                 else:
                     self.go_idle()
+                    if self.visit and self.visit.over():
+                        log.info("nothing left to narrate and Atril is closed: leaving")
+                        break
             except Exception as e:
                 log.warning("loop error (retrying): %s", e)
             self.wait(self.poll)

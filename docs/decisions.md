@@ -423,3 +423,10 @@
   the pages it measured per EPUB (`sha256`) and layout in `kv` (`pages:<sha>:<layout>`); a
   reopened book starts from them. The total can still settle while new chapters are first
   opened; a layout change (font, size, margins, window, rotation) still measures anew.
+- **2026-12-24 — The narrator runs only with the app.** Juanma: "no quiero que corra siempre,
+  solo cuando yo quiera". It idled from login, asking the server for work every 15 s. Replaces
+  point 7 of 2026-10-28 ("the worker stays running"). Only the desktop app can ask for audio, so
+  its launcher starts the service, and the worker leaves by itself with the app closed for two
+  minutes and nothing left to narrate (`worker/visit.py`, `QUIT_WITH_APP=1`); what was asked still
+  finishes with the app closed (point 3). A book cut short by switching the PC off goes on the next
+  time Atril is opened there, no longer at login; until then phones show it as "PC apagada".
