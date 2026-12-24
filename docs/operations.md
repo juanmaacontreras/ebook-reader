@@ -26,9 +26,10 @@
   NVIDIA GTX 1650 under Hyprland (checked with a screenshot).
 - Worker: systemd user service `atril-tts` (`./run.sh --service`), linked to the
   user's account (`tts-worker/.session.json`). Logs: `journalctl --user -u atril-tts`.
-  Since 2026-10-28 it is **disabled** and started by hypridle only while the PC
-  is idle — interim, until on-purpose narration ships (User decisions,
-  2026-10-28). Don't re-enable it before that.
+  It never starts at login (User decisions, 2026-12-24): the launcher above, which
+  `run.sh --service` writes, starts it with the app, and it leaves two minutes after
+  the app is closed with nothing left to narrate. Off by hand:
+  `systemctl --user stop atril-tts`.
 - Signing-key backup: `~/.config/atril/signing/`.
 
 ## Applying schema changes

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # One step to install and run the narration worker on Linux (Arch or other).
 #   ./run.sh              install what's missing, then run in this terminal
-#   ./run.sh --service    also install it as a user service that starts at login
+#   ./run.sh --service    also install it as a user service that runs only with Atril: the app's
+#                         launcher starts it, and it leaves once the app is closed and nothing is
+#                         left to narrate
 #   ./run.sh --remove-service
 # First run: a browser page opens (http://127.0.0.1:8765) to sign in once.
 set -euo pipefail
@@ -31,21 +33,33 @@ if [ "${1:-}" = "--service" ]; then
 Description=Atril narration worker (TTS on the GPU)
 After=network-online.target
 
+# No [Install]: it does not start at login, Atril's launcher starts it.
 [Service]
 WorkingDirectory=$PWD
+Environment=QUIT_WITH_APP=1
 # Less VRAM fragmentation over long runs on the 4 GB GPU.
 Environment=PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 ExecStart=$(command -v uv) run --frozen python -m worker
 Restart=on-failure
 RestartSec=30
 Nice=10
-
-[Install]
-WantedBy=default.target
 UNITEOF
+  APP="$HOME/.local/opt/atril/Atril.AppImage"
+  mkdir -p "$HOME/.local/share/applications"
+  cat > "$HOME/.local/share/applications/atril.desktop" <<APPEOF
+[Desktop Entry]
+Type=Application
+Name=Atril
+Comment=EPUB reader with narration (self-updates from GitHub Releases)
+Exec=sh -c "systemctl --user start atril-tts.service; exec $APP"
+Icon=atril
+Categories=Office;Viewer;
+StartupWMClass=atril
+APPEOF
+  systemctl --user disable -q atril-tts.service 2>/dev/null || true  # until 2026-12-24 it started at login
   systemctl --user daemon-reload
-  systemctl --user enable --now atril-tts.service
-  echo "Service installed and running. Logs: journalctl --user -u atril-tts -f"
+  systemctl --user try-restart atril-tts.service
+  echo "Service installed: it runs while Atril is open. Logs: journalctl --user -u atril-tts -f"
   exit 0
 fi
 
