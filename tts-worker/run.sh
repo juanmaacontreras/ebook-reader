@@ -52,7 +52,7 @@ Type=Application
 Name=Atril
 Comment=EPUB reader with narration (self-updates from GitHub Releases)
 Exec=sh -c "systemctl --user start atril-tts.service; exec $APP"
-Icon=atril
+Icon=$(cd .. && pwd)/client/src-tauri/icons/source.svg
 Categories=Office;Viewer;
 StartupWMClass=atril
 APPEOF

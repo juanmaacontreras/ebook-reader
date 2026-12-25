@@ -4,6 +4,9 @@
 
 ## User decisions
 
+- 2026-12-24: **One look for every app and the desktop**, this one's: Nord, one light-blue accent, Lucide's
+  line icons, and home-screen icons that are all the same graphite tile with a light-blue line ("el 7 me
+  gusta, quiero todo así, apps e iconos"). It lives in `~/projects/estilo`, which writes it into each app.
 - 2026-11-10: **Spanish voices from human recordings, and a babble check that
   listens for more than words.** The user: the audiobook voice is "muy robótica
   y a veces balbucea". Robotic: Elena and Tomás were cloned from a synthetic
