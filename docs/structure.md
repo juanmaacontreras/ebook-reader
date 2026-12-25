@@ -10,7 +10,7 @@ client/                   the app: one web codebase (TypeScript + Vite, no frame
   src/strings.ts          ALL UI copy (Spanish)
   src/config.ts           Supabase URL + publishable key, GitHub repo for updates
   src/settings.ts         per-device prefs (theme, font, size...), not synced
-  src/styles/tokens.css   design tokens (copied from Bitácora/time-tracker) — see "Design"
+  src/styles/tokens.css   design tokens (written by `estilo sync`, ~/projects/estilo) — see "Design"
   src/styles/app.css      components
   src/ui/                 dom.ts (h() builder), icons.ts (own SVG set), dialog.ts (sheets, toast, segmented)
   src/data/

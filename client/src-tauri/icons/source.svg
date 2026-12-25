@@ -1,14 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <rect width="1024" height="1024" rx="230" fill="#5E81AC"/>
-  <g fill="none" stroke="#FFFFFF" stroke-width="44" stroke-linecap="round" stroke-linejoin="round">
-    <!-- open book -->
-    <path d="M512 330 C 440 280, 330 266, 236 282 V 690 C 330 674, 440 688, 512 738 C 584 688, 694 674, 788 690 V 282 C 694 266, 584 280, 512 330 Z"/>
-    <path d="M512 330 V 738"/>
-  </g>
-  <!-- sound waves on the right page -->
-  <g fill="none" stroke="#88C0D0" stroke-width="40" stroke-linecap="round">
-    <path d="M600 470 V 550"/>
-    <path d="M660 430 V 590"/>
-    <path d="M720 485 V 535"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="25" fill="#3B4252"/><g transform="translate(23 23) scale(2.25)" fill="none" stroke="#81A1C1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M 12 5 v 16"/><path d="M 20.001 19 A 2 2 0 0 0 22 17 V 5 a 2 2 0 0 0 -1.999 -2 L 16 3.002 A 5 5 0 0 0 12 5 a 5 5 0 0 0 -4 -2 H 4 a 2 2 0 0 0 -2 2 v 12 a 2 2 0 0 0 1.999 2 H 8 a 5 5 0 0 1 4 2 a 5 5 0 0 1 4 -2 z"/><path d="M 15 10 v 2.6 M 17 8.6 v 5.4 M 19 10 v 2.6" stroke-width="1.5"/></g></svg>
