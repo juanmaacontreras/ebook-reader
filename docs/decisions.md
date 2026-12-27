@@ -4,6 +4,9 @@
 
 ## User decisions
 
+- 2026-12-27: **Carbón, greys, instead of Nord's blue**, in every app and the desktop, maybe not forever: "armemos
+  carbón", and "si el día de mañana me pinta volver al azul, que no sea un quilombo". `estilo` repaints everything
+  either way. Inside a book, links and the sentence being read take the accent too (they were cyan and blue).
 - 2026-12-24: **One look for every app and the desktop**, this one's: Nord, one light-blue accent, Lucide's
   line icons, and home-screen icons that are all the same graphite tile with a light-blue line ("el 7 me
   gusta, quiero todo así, apps e iconos"). It lives in `~/projects/estilo`, which writes it into each app.

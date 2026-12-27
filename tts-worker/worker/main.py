@@ -85,14 +85,14 @@ def supabase_config() -> tuple[str, str]:
 LINK_PORT = 8765
 LINK_PAGE = """<!doctype html><html lang=es><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Vincular PC</title><style>
-:root{{color-scheme:light dark;--paper:light-dark(#ECEFF4,#2E3440);--card:light-dark(#FAFBFC,#3B4252);--field:light-dark(#E5E9F0,#434C5E);
---ink:light-dark(#2E3440,#ECEFF4);--soft:light-dark(#4C566A,#D8DEE9);--accent:light-dark(#5E81AC,#81A1C1);--on:light-dark(#FFFFFF,#2E3440)}}
+:root{{color-scheme:light dark;--paper:light-dark(#F0F1F3,#19191B);--card:light-dark(#F9FAFC,#27272A);--field:light-dark(#E6E7E9,#2F3133);
+--ink:light-dark(#19191B,#F0F1F3);--soft:light-dark(#3E3E40,#DADBDD);--accent:light-dark(#4C4D4F,#BDBEC0);--on:light-dark(#FFFFFF,#19191B)}}
 body{{font:15px/1.35 system-ui;background:var(--paper);color:var(--ink);margin:0}}
-main{{max-width:380px;box-sizing:border-box;margin:12vh auto;padding:24px;background:var(--card);border-radius:28px;box-shadow:0 2px 8px rgba(46,52,64,.06)}}
+main{{max-width:380px;box-sizing:border-box;margin:12vh auto;padding:24px;background:var(--card);border-radius:28px;box-shadow:0 2px 8px rgba(25,25,27,.06)}}
 h1{{font-size:26px;font-weight:800;letter-spacing:-.6px;margin:0 0 8px}}p{{color:var(--soft)}}
 input{{width:100%;box-sizing:border-box;padding:13px 14px;border:2px solid transparent;border-radius:14px;background:var(--field);color:inherit;font:inherit;font-size:16px;margin:6px 0}}
 input:focus{{outline:none;border-color:var(--accent)}}
-input::placeholder{{color:light-dark(#7A869B,#9AA4B6);opacity:1}}
+input::placeholder{{color:light-dark(#7C7D7F,#9D9EA0);opacity:1}}
 button{{width:100%;height:46px;border:0;border-radius:23px;background:var(--accent);color:var(--on);font:inherit;font-weight:700;margin-top:10px;cursor:pointer}}
 .e{{color:#BF616A;font-weight:600}}.e:empty{{display:none}}.alt{{background:color-mix(in srgb,var(--accent) 13%,var(--card));color:var(--accent)}}</style><main><h1>Vincular esta PC</h1>
 <p>Entrá con la misma cuenta que usás en Atril. Es una sola vez: después la PC genera el audio sola.

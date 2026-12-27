@@ -6,7 +6,7 @@
 
 The look of all his apps, which was born here and in Bitácora. Its source is `~/projects/estilo`
 (rules in its `docs/look.md`): `estilo sync atril` writes the colours of `client/src/styles/tokens.css`,
-the icons of `ui/icons.ts` and every app icon; never edit those by hand. Nord light "Snow Storm" / dark "Polar Night",
+the icons of `ui/icons.ts` and every app icon; never edit those by hand. Light and dark by the
 system + manual override (`data-theme` on `<html>`), soft tints via
 `color-mix` (accent ~13% over card), radii 22/16/12 px, dialogs 28 px,
 borderless surfaces (paper < card, surface2 for tracks/fields), segmented
