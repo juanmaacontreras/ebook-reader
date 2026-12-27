@@ -46,6 +46,10 @@ async function main(): Promise<void> {
   const variant = new URLSearchParams(location.search).get('variant')
   if (variant) document.documentElement.dataset.variant = variant
   applyUiTheme()
+  // Before the login, and every time the app comes back, like his other apps: the card asks GitHub at most every quarter
+  // of an hour, and is ready to go on when he returns from allowing it to install.
+  void checkForUpdate()
+  if (isAndroid) void App.addListener('appStateChange', ({ isActive }) => { if (isActive) void checkForUpdate() })
   if (!demo && (!configured || !(await userId()))) {
     authScreen(root)
     supabase.auth.onAuthStateChange((event, session) => { if (event === 'SIGNED_IN' && session) location.reload() })
@@ -60,7 +64,6 @@ async function main(): Promise<void> {
     const m = location.hash.match(/^#\/book\/([\w-]+)/)
     if (m && changed.has('books') && !(await db.get('books', m[1]))) location.replace('#/')
   })
-  void checkForUpdate()
 
   // Coming back to the app: a full sync. Leaving it: what's pending goes at once
   // (a phone may freeze a background app within seconds). Realtime brings the
