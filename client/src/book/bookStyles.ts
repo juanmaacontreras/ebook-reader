@@ -9,7 +9,7 @@ export interface BookPalette { bg: string; fg: string; muted: string; link: stri
 const PALETTES: Record<Exclude<BookTheme, 'auto'>, BookPalette> = {
   light: { bg: '#F9FAFC', fg: '#19191B', muted: '#7C7D7F', link: '#4C4D4F', sentence: '#4C4D4F', dark: false },
   sepia: { bg: '#F4ECD8', fg: '#4F3F2E', muted: '#8C7A63', link: '#8A5A3B', sentence: '#D9B46A', dark: false },
-  dark: { bg: '#19191B', fg: '#DADBDD', muted: '#9D9EA0', link: '#BDBEC0', sentence: '#BDBEC0', dark: true },
+  dark: { bg: '#19191B', fg: '#C4C5C7', muted: '#9D9EA0', link: '#BDBEC0', sentence: '#BDBEC0', dark: true },
 }
 
 export function palette(theme: BookTheme): BookPalette {
