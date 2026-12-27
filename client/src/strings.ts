@@ -228,12 +228,13 @@ export const t = {
   version: (v: string) => `Versión ${v}`,
 
   // Updates
-  updateAvailable: (v: string) => `Hay una versión nueva (${v})`,
+  updateNew: 'Versión nueva',
   updateNow: 'Actualizar',
-  updateLater: 'Después',
-  updating: 'Descargando actualización…',
-  updateFailed: 'No se pudo actualizar. Probá más tarde.',
-  allowInstall: 'Permití «Instalar apps desconocidas» y volvé a tocar Actualizar.',
+  updating: 'Bajando',
+  updateFailed: 'No se pudo bajar',
+  updateFailedWhy: 'Revisá la conexión',
+  updateUnknown: 'No pude consultar. Revisá la conexión.',
+  upToDate: (v: string) => `Ya tenés la última versión (v${v})`,
 
   // Stats ("Resumen")
   stats: 'Resumen',

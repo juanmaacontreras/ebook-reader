@@ -102,6 +102,21 @@ textarea.field { resize:vertical; min-height:96px; line-height:1.4; }
 .toast button { background:none; border:none; color:var(--live); font-weight:800; cursor:pointer; padding:0; }
 :root[data-theme="dark"] .toast button { color:var(--indigo); }
 
+/* ===== The update card, as native on Android: UpdateCard's measures (~/projects/estilo) ===== */
+.update { position:fixed; left:0; right:0; margin:0 auto; bottom:calc(18px + var(--safe-bottom)); z-index:70; overflow:hidden;
+  width:min(420px, calc(100% - 28px)); height:64px; padding:0 9px 0 16px; border-radius:24px; display:flex; align-items:center;
+  gap:12px; background:var(--raised); color:var(--ink); box-shadow:var(--shadowUp); animation:pop .2s ease-out; }
+.update > .ico { width:22px; height:22px; flex:none; }
+.update span { flex:1; min-width:0; }
+.update b { display:block; font-size:15px; line-height:1.25; }
+.update small { font-size:13px; color:var(--muted); }
+.update button { border:0; background:none; color:var(--muted); font:inherit; cursor:pointer; flex:none; }
+.update button[hidden] { display:none; }
+.update .x { width:44px; height:48px; margin:0 -12px 0 -8px; display:grid; place-items:center; }
+.update .x .ico { width:18px; height:18px; }
+.update .go { height:46px; padding:0 20px; border-radius:23px; background:var(--indigo); color:var(--onAccent); font-size:15px; font-weight:700; }
+.update::after { content:""; position:absolute; left:0; bottom:0; height:4px; width:var(--done, 0); background:var(--indigo); }
+
 /* ===== Auth =================================================================== */
 .auth { max-width:400px; margin:0 auto; padding:calc(56px + var(--safe-top)) 20px 40px; }
 .auth .logo { width:64px; height:64px; border-radius:20px; background:var(--indigo); color:var(--onAccent);

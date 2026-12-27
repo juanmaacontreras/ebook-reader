@@ -189,10 +189,10 @@ asleep. Edge to edge (`EdgeToEdge.enable` + Capacitor SystemBars
 `insetsHandling: css`): system bars are transparent over the paper color.
 
 **Updates** (same pattern as time-tracker): CI release `v<N>`, N = commit
-count = Android versionCode = desktop version `0.1.N`. Android: the app reads
-the latest release, downloads the APK and opens the system installer
-(`AppUpdatePlugin`). Desktop: Tauri updater with `latest.json` from the
-release (signed; key in GitHub secret `TAURI_SIGNING_PRIVATE_KEY`, public key
+count = Android versionCode = desktop version `0.1.N`. Android: `UpdateCard`, the
+card of all his apps (written by `estilo sync atril`), asks, downloads and opens the installer;
+`AppUpdatePlugin` lets the page call it. Desktop: the same card in `platform/updater.ts`, over Tauri's
+updater with `latest.json` from the release (signed; key in GitHub secret `TAURI_SIGNING_PRIVATE_KEY`, public key
 in `tauri.conf.json`). APK signing key: secrets `ANDROID_KEYSTORE_B64` +
 `ANDROID_KEYSTORE_PASSWORD` (PKCS12, alias `atril`). Losing either key means
 updates stop installing over old versions.
