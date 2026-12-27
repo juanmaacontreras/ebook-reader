@@ -189,8 +189,8 @@ def write_index(results: dict) -> None:
             )
     (OUT / "index.html").write_text(
         "<!doctype html><meta charset=utf-8><title>Voces</title><style>body{font:15px system-ui;max-width:720px;"
-        "margin:24px auto;padding:0 16px;background:#ECEFF4;color:#2E3440}.row{background:#FAFBFC;border-radius:16px;"
-        "padding:12px 14px;margin:8px 0;display:flex;flex-direction:column;gap:6px}span{color:#7A869B;font-size:13px}"
+        "margin:24px auto;padding:0 16px;background:#F0F1F3;color:#19191B}.row{background:#F9FAFC;border-radius:16px;"
+        "padding:12px 14px;margin:8px 0;display:flex;flex-direction:column;gap:6px}span{color:#7C7D7F;font-size:13px}"
         "audio{width:100%}</style><h1>Comparación de voces</h1>" + "".join(rows),
         encoding="utf-8",
     )

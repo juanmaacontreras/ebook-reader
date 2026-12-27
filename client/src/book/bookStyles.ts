@@ -7,9 +7,9 @@ import type { BookFont, BookTheme, Margins, Prefs, Spacing } from '../settings'
 export interface BookPalette { bg: string; fg: string; muted: string; link: string; sentence: string; dark: boolean }
 
 const PALETTES: Record<Exclude<BookTheme, 'auto'>, BookPalette> = {
-  light: { bg: '#FAFBFC', fg: '#2E3440', muted: '#7A869B', link: '#5E81AC', sentence: '#88C0D0', dark: false },
+  light: { bg: '#F9FAFC', fg: '#19191B', muted: '#7C7D7F', link: '#4C4D4F', sentence: '#4C4D4F', dark: false },
   sepia: { bg: '#F4ECD8', fg: '#4F3F2E', muted: '#8C7A63', link: '#8A5A3B', sentence: '#D9B46A', dark: false },
-  dark: { bg: '#2E3440', fg: '#D8DEE9', muted: '#9AA4B6', link: '#88C0D0', sentence: '#5E81AC', dark: true },
+  dark: { bg: '#19191B', fg: '#DADBDD', muted: '#9D9EA0', link: '#BDBEC0', sentence: '#BDBEC0', dark: true },
 }
 
 export function palette(theme: BookTheme): BookPalette {
@@ -44,6 +44,6 @@ export function bookCss(p: Prefs): string {
     ${c.dark ? 'img { filter: brightness(.9); }' : ''}
     pre { white-space: pre-wrap !important; }
     aside[epub|type~="endnote"], aside[epub|type~="footnote"], aside[epub|type~="note"], aside[epub|type~="rearnote"] { display: none; }
-    ::selection { background: ${c.dark ? 'rgba(136,192,208,.35)' : 'rgba(94,129,172,.28)'}; }
+    ::selection { background: ${c.dark ? 'rgba(189,190,192,.35)' : 'rgba(76,77,79,.28)'}; }
   `
 }
