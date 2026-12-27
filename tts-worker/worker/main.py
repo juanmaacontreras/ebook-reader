@@ -86,7 +86,7 @@ LINK_PORT = 8765
 LINK_PAGE = """<!doctype html><html lang=es><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Vincular PC</title><style>
 :root{{color-scheme:light dark;--paper:light-dark(#F0F1F3,#19191B);--card:light-dark(#F9FAFC,#27272A);--field:light-dark(#E6E7E9,#2F3133);
---ink:light-dark(#19191B,#F0F1F3);--soft:light-dark(#3E3E40,#DADBDD);--accent:light-dark(#4C4D4F,#BDBEC0);--on:light-dark(#FFFFFF,#19191B)}}
+--ink:light-dark(#19191B,#CDCED0);--soft:light-dark(#3E3E40,#C4C5C7);--accent:light-dark(#4C4D4F,#BDBEC0);--on:light-dark(#FFFFFF,#19191B)}}
 body{{font:15px/1.35 system-ui;background:var(--paper);color:var(--ink);margin:0}}
 main{{max-width:380px;box-sizing:border-box;margin:12vh auto;padding:24px;background:var(--card);border-radius:28px;box-shadow:0 2px 8px rgba(25,25,27,.06)}}
 h1{{font-size:26px;font-weight:800;letter-spacing:-.6px;margin:0 0 8px}}p{{color:var(--soft)}}
