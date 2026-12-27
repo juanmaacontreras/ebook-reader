@@ -92,6 +92,7 @@ public final class UpdateCard {
     public static void check(Activity activity, Look look) {
         if (Build.VERSION.SDK_INT < 26) return;
         show(activity, look);
+        if (installed(activity) <= 1) return;  // built by hand or for a test: every release is newer
         if (askedAt != 0 && SystemClock.elapsedRealtime() - askedAt < ASK_AGAIN) return;
         ask(activity, look, false);
     }
