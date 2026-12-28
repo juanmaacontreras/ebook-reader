@@ -87,10 +87,11 @@ static void coverAt(Canvas &c, const Book &b, const Covers &covers, qreal x, qre
     }
 }
 
-void status(Canvas &c, const Status &s, const Act &settings) {
+void status(Canvas &c, const Status &s, const Act &summary, const Act &settings) {
     c.line(s.time, FIGURE, 28, 0, 200, 60, Muted);
-    if (s.charging) c.icon("bolt", 406, 21, 19, Muted);
-    battery(c, 431, 23, s.battery);
+    if (s.charging) c.icon("bolt", 352, 21, 19, Muted);
+    battery(c, 377, 23, s.battery);
+    if (summary) iconButton(c, "chart", 413, 2, summary);
     if (settings) iconButton(c, "settings", 467, 2, settings);
 }
 
@@ -134,7 +135,7 @@ static void shelf(Canvas &c, const Home &h, qreal top, qreal pitch, int rows) {
 }
 
 void home(Canvas &c, const Home &h) {
-    status(c, h.status, h.settings);
+    status(c, h.status, h.summary, h.settings);
     if (!h.card && h.shelf.isEmpty()) return;
     qreal top, pitch; int rows;
     if (h.page == 1 && h.card) { card(c, h); top = 304; pitch = 184; rows = 2; } else { top = 68; pitch = 194; rows = 3; }
@@ -430,6 +431,41 @@ void wifi(Canvas &c, const Wifi &w) {
     if (near.isEmpty()) { if (!w.note.isEmpty()) c.line(w.note, Type(400, 19), 28, y + 10, 480, 24.7, Muted); return; }
     int rows = qMin(near.size(), int((HEIGHT - 28 - y - 16) / 66)); c.fill(28, y, 480, 16 + 66 * rows, Card, 24);
     for (int i = 0; i < rows; i++) networkRow(c, near[i], y + 8 + 66 * i, w.join);
+}
+
+// --- the summary -----------------------------------------------------------------------------------------------------
+
+// The lines about the book, one under the other. Returns their height.
+static qreal aboutBook(Canvas &c, const Summary &s, qreal y) {
+    qreal h = c.text(s.book->title, Type(800, 24, -.6, 1.15), 164, y, 326, Text, Left, false, 2) + 9;
+    foreach (const QString &l, s.about) h += c.text(l, CAPTION, 164, y + h, 326, Soft, Left, true) + 3;
+    if (!s.ends.isEmpty()) h += c.text(s.ends, Type(700, 17), 164, y + h + (s.about.isEmpty() ? 0 : 6), 326, Text) + (s.about.isEmpty() ? 0 : 6);
+    else if (s.about.isEmpty()) h += s.book->author.isEmpty() ? -9 : c.text(s.book->author, CAPTION, 164, y + h, 326, Soft); else h -= 3;
+    return h;
+}
+
+void summary(Canvas &c, const Summary &s) {
+    header(c, say::summary(), s.back); qreal y = 80;
+    if (s.book) {
+        QImage im = s.cover ? s.cover(*s.book, 96, 148) : QImage(); qreal tall = im.isNull() ? 144 : std::floor(im.height() / c.scale), lines = Canvas::measure(c.look, [&s](Canvas &m) { return aboutBook(m, s, 0); }), h = qMax(tall, lines) + 36;
+        c.fill(28, y, 480, h, Card, 24); coverAt(c, *s.book, s.cover, 46, mid(y, h, tall), 96, tall, false); aboutBook(c, s, mid(y, h, lines)); if (s.open) c.tap(28, y, 480, h, s.open);
+        y += h + 16;
+    }
+    // The week, day by day: today's in the accent, a line where nothing was read, nothing on the days to come.
+    c.fill(28, y, 480, 181.8, Card, 24); int most = 30 * 60; foreach (int v, s.days) most = qMax(most, v);
+    Type big(800, 34, -1.8, 1.05); qreal w = Canvas::width(s.week, big); if (w > 178) { big.spacing *= 178 / w; big.size *= 178 / w; }
+    qreal line = CAPTION.size * CAPTION.line, at = y + 157.8 - 35.7 - 7 - line * s.against.size();
+    c.line(s.week, big, 52, at, 200, 35.7, Text); for (int i = 0; i < s.against.size(); i++) c.line(s.against[i], CAPTION, 52, at + 42.7 + line * i, 200, line, Muted);
+    for (int i = 0; i < 7; i++) {
+        qreal x = 256 + 33.5 * i, h = qMax<qreal>(4, 105.8 * s.days.value(i) / most); bool now = i == s.today;
+        if (i <= s.today) c.fill(x, y + 134 - h, 27, h, now ? Accent : Track, qMin<qreal>(9, h / 2));
+        c.line(say::weekdays()[i], Type(now ? 800 : 600, 16), x - 3, y + 143, 33, 20.8, now ? Text : Muted, Center);
+    }
+    y += 181.8 + 16;
+    if (s.finished <= 0) return;
+    Type many(800, 31, -1, 1.15); c.fill(28, y, 480, s.last.isEmpty() ? 75.6 : 191.6, Card, 24); qreal rests = baseline(many, y + 37.8), n = c.at(say::number(s.finished), many, 52, rests, 200, Text);
+    c.at(say::finishedBooks(s.finished), CAPTION, 52 + n + 10, rests, 400 - n, Muted);
+    for (int i = 0; i < s.last.size() && i < 6; i++) coverAt(c, s.last[i], s.cover, 52 + 73.6 * i, y + 71.6, 64, 96, true);
 }
 
 void message(Canvas &c, const char *icon, const QString &title, const QString &text) {

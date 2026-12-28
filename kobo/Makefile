@@ -55,7 +55,7 @@ gallery: $(B)/gallery
 # What needs no Kobo, on this PC: its compiler and its Qt 5 (Debian and Ubuntu: qtbase5-dev).
 TESTS_CXX = g++
 TESTS_PC  = pkg-config
-TESTED    = src/atril/talk.cc src/atril/pace.cc src/app/words.cc src/app/meaning.cc
+TESTED    = src/atril/talk.cc src/atril/pace.cc src/atril/count.cc src/app/words.cc src/app/meaning.cc
 $(B)/tests: test/test.cc $(TESTED) $(wildcard src/*/*.h)
 	@mkdir -p $(@D)
 	$(TESTS_CXX) -std=gnu++11 -O1 -fPIC -Wall -Wextra -DVERSION='"1"' $(shell $(TESTS_PC) --cflags Qt5Core Qt5Gui Qt5Widgets Qt5Sql) test/test.cc $(TESTED) -o $@ $(shell $(TESTS_PC) --libs Qt5Core Qt5Gui) -lz

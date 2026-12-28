@@ -79,7 +79,7 @@ void App::rests(Rest why) {
 
 void App::wakes() {
     rest = Awake; restView = 0; lid->putAway(); applyTheme(); touched = false; if (book) timePage(); later(this, 1200, [this]() { talk(); });
-    if (ours && where == SHELF) showShelf(false);
+    if (ours && where == SHELF) showShelf(false); else if (ours && where == SUMMARY) drawSummary(); else if (ours) base->redraw();        // it may be another day, or night
     noticeWaiting();
 }
 

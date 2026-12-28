@@ -62,6 +62,8 @@ void App::talk(bool news) {
     if (rest != Awake || !online() || !atril::linked()) { heard(atril::Answer(), QString(), QStringList()); return; }
     talking = true; again = false; Packer *p = new Packer; atril::Talk &t = p->talk; t.version = OURS_NOW;
     QVector<atril::Mark> marks = marksToSend(); t.marks = marks.mid(0, 100); again = marks.size() > 100; t.gone = store::get("gone").toList(); t.read = store::get("read").toList(); t.words = store::get("wordsAsked").toString() != today();
+    // The summary: each time it is on the screen, and now and then for when there is no Wi-Fi.
+    QDateTime now = QDateTime::currentDateTime(); t.summary = (ours && where == SUMMARY) || now.toMSecsSinceEpoch() - store::get("summary").toMap()["asked"].toLongLong() > 3600000; t.zone = now.offsetFromUtc() / 60;
     if (book && atril::isBook(bookId)) { Way w = here(); t.book = bookId; t.file = Words::insideOf(contents.files.value(w.file)); t.n = w.n; t.when = turnedAt; t.seen = store::get("seen").toMap().value(bookId).toString(); }
     askedFor = bookId; QString asked = t.book; QStringList ids; foreach (const atril::Mark &m, t.marks) ids << m.id;
     connect(p, &QThread::finished, this, [this, p, asked, ids]() {
@@ -85,6 +87,7 @@ void App::heard(const atril::Answer &a, const QString &asked, const QStringList 
         foreach (const QString &id, marks) if (a.done.contains(id)) sent << shortId(id);
         if (sent.size() != had) store::set("sent", sent);
         if (a.toldWords) { store::set("wordsElsewhere", a.words); store::set("wordsAsked", today()); }
+        if (!a.summary.isEmpty()) { QVariantMap s = a.summary; s["asked"] = QDateTime::currentMSecsSinceEpoch(); store::set("summary", s); if (ours && where == SUMMARY && rest == Awake) drawSummary(); }
         QVariantMap pace; foreach (const QString &l, a.pace.keys()) pace[l] = a.pace[l];
         if (!pace.isEmpty() && pace != store::get("pace").toMap()) { store::set("pace", pace); if (book) readContents(); else libraryChanged(); }
         if (a.update.n > OURS_NOW) { QVariantMap u; u["n"] = a.update.n; u["what"] = a.update.what; u["size"] = a.update.size; u["sha256"] = a.update.sha256; store::set("update", u); offerVersion(); }

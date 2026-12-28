@@ -9,8 +9,10 @@
 #include "../src/app/library.h"
 #include "../src/app/meaning.h"
 #include "../src/app/words.h"
+#include "../src/atril/count.h"
 #include "../src/atril/pace.h"
 #include "../src/atril/talk.h"
+#include "../src/ui/strings.h"
 
 namespace nickel { void log(const char *, ...) {} }        // what those parts ask of the rest
 namespace library { const QString ROOT = ".", OURS = "."; }
@@ -29,7 +31,7 @@ static QByteArray file(const char *name) { QFile f(name); return f.open(QIODevic
 
 static void talk() {
     QJsonObject both = QJsonDocument::fromJson(file("test/talk.json")).object(), q = both["request"].toObject(), here = q["here"].toObject(); OK(!q.isEmpty());
-    atril::Talk t; t.version = 1; t.book = q["book"].toString(); t.file = here["file"].toString(); t.n = here["n"].toDouble(); t.when = here["when"].toString(); t.seen = q["seen"].toString(); t.words = true;
+    atril::Talk t; t.version = 1; t.book = q["book"].toString(); t.file = here["file"].toString(); t.n = here["n"].toDouble(); t.when = here["when"].toString(); t.seen = q["seen"].toString(); t.words = t.summary = true; t.zone = -180;
     foreach (const QJsonValue &v, q["marks"].toArray()) {
         QJsonObject o = v.toObject(); atril::Mark m; m.id = o["id"].toString(); m.book = o["book"].toString(); m.file = o["file"].toString(); m.text = o["text"].toString(); m.note = o["note"].toString(); m.made = o["made"].toString();
         m.n = o["n"].toDouble(); m.n2 = o["n2"].toDouble(); m.from = o["from"].toString(); m.to = o["to"].toString(); m.start = o["start"].toString(); m.start2 = o["start2"].toString(); t.marks << m;
@@ -42,9 +44,11 @@ static void talk() {
     SAME(a.pace["es"], 199); SAME(a.pace["en"], 174); OK(a.toldWords); SAME(a.words.size(), 1); SAME(a.words[0].toMap()["text"].toString(), QString("sotavento"));
     OK(!a.library.isEmpty()); SAME(a.update.n, 2); SAME(int(a.update.size), 812345); SAME(a.update.sha256.size(), 64);
 
+    SAME(a.summary["days"].toList().size(), 8); SAME(a.summary["finished"].toMap()["last"].toList()[0].toMap()["title"].toString(), QString("Moby Dick"));
+
     // An Atril that doesn't know this interface, one of another time, and no answer at all.
     OK(!atril::read("{}").ok); OK(!atril::read("{\"atril\":2,\"done\":[]}").ok); OK(!atril::read("").ok); OK(!atril::read("<html>").ok);
-    atril::Answer least = atril::read("{\"atril\":1,\"place\":null,\"update\":null,\"pace\":{\"es\":9000}}"); OK(least.ok); SAME(least.place.n, 0); SAME(least.update.n, 0); OK(!least.toldWords); OK(least.pace.isEmpty());
+    atril::Answer least = atril::read("{\"atril\":1,\"place\":null,\"update\":null,\"pace\":{\"es\":9000}}"); OK(least.ok); SAME(least.place.n, 0); SAME(least.update.n, 0); OK(!least.toldWords); OK(least.pace.isEmpty()); OK(least.summary.isEmpty());
     // A book copied by cable is no book of Atril's.
     atril::Talk none; none.book = "file:///mnt/onboard/Libros/x.epub"; none.n = 3; OK(!atril::write(none).contains("here"));
     OK(atril::isBook("0c2f6f0e-5a7b-4c1d-9e8f-102030405060")); OK(!atril::isBook("file:///mnt/onboard/x.epub"));
@@ -117,4 +121,31 @@ static void meaning() {
     OK(Meaning::bases("a").isEmpty());
 }
 
-int main() { talk(); places(); pace(); meaning(); printf("%d checks, %d wrong\n", checks, wrong); return wrong ? 1 : 0; }
+// --- the summary ---------------------------------------------------------------------------------------------------------------------
+
+static void summary() {
+    const QString MONTE = "0c2f6f0e-5a7b-4c1d-9e8f-102030405060", MOBY = "1d30701f-6b8c-4d2e-8f90-213141516171"; const QDate MONDAY(2026, 12, 28); QMap<QString, int> own;
+    QVariantMap told = atril::read(QJsonDocument(QJsonDocument::fromJson(file("test/talk.json")).object()["answer"].toObject()).toJson()).summary; told["asked"] = QDateTime(MONDAY, QTime(15, 0)).toMSecsSinceEpoch();
+    // As it was told, that same day.
+    own[MONTE] = 640; own["file:///mnt/onboard/x.epub"] = 500; atril::Count c = atril::count(told, QDateTime(MONDAY, QTime(15, 5)), own, MONTE);
+    SAME(c.today, 0); SAME(c.week, 1500); SAME(c.days[0], 1500); SAME(c.before, 1920); SAME(c.book, 72000); SAME(c.daily, 2880); SAME(c.pace, 212); OK(c.since == QDate(2026, 12, 2)); SAME(c.finished, 12); SAME(c.last.size(), 1);
+    // What this Kobo read since is today's, of any of Atril's books; what came by cable doesn't count.
+    own[MONTE] = 650; own[MOBY] = 3; c = atril::count(told, QDateTime(MONDAY, QTime(16, 0)), own, MONTE); SAME(c.week, 1500 + 780); SAME(c.book, 72600);
+    c = atril::count(told, QDateTime(MONDAY, QTime(16, 0)), own, MOBY); SAME(c.book, 180); OK(c.since == MONDAY); SAME(c.daily, 0); SAME(c.pace, 0);
+    // Without Wi-Fi since Monday: on Wednesday, next to last week's until its Wednesday.
+    own.clear(); own[MONTE] = 660; c = atril::count(told, QDateTime(MONDAY.addDays(2), QTime(9, 0)), own, MONTE); SAME(c.today, 2); SAME(c.days[0], 1500); SAME(c.days[1], 0); SAME(c.days[2], 1200); SAME(c.before, 2700 + 0 + 3600);
+    // The next week, another year: only what is known of it.
+    c = atril::count(told, QDateTime(MONDAY.addDays(8), QTime(9, 0)), QMap<QString, int>(), MONTE); SAME(c.today, 1); SAME(c.week, 0); SAME(c.before, 1500); SAME(c.finished, 0); SAME(c.last.size(), 0);
+    c = atril::count(told, QDateTime(MONDAY.addDays(40), QTime(9, 0)), QMap<QString, int>(), MONTE); SAME(c.week, 0); SAME(c.before, -1);
+    // Nothing told yet.
+    c = atril::count(QVariantMap(), QDateTime(MONDAY, QTime(9, 0)), own, MONTE); SAME(c.week, 0); SAME(c.before, -1); SAME(c.book, 0); SAME(c.finished, 0); SAME(c.days.size(), 7);
+
+    #define SAYS(is, should) SAME(QString(is), QString::fromUtf8(should))
+    SAYS(say::readSince(1200, QDate(2026, 12, 2), MONDAY), "20 h leídas desde el 2 de diciembre"); SAYS(say::readSince(60, MONDAY.addDays(-1), MONDAY), "1 h leída desde ayer"); SAYS(say::readSince(45, MONDAY, MONDAY), "45 min leídos hoy");
+    SAYS(say::readSince(1, MONDAY, MONDAY), "1 min leído hoy"); SAYS(say::readSince(155, QDate(2026, 11, 30), MONDAY), "2 h 35 min leídos desde el 30 de noviembre"); SAYS(say::readSince(120, QDate(), MONDAY), "2 h leídas"); SAYS(say::readSince(600, QDate(2025, 3, 9), MONDAY), "10 h leídas desde el 9 de marzo de 2025");
+    SAYS(say::ends(QDate(2027, 1, 22), MONDAY), "Lo terminás el 22 de enero"); SAYS(say::ends(MONDAY, MONDAY), "Lo terminás hoy"); SAYS(say::ends(MONDAY.addDays(1), MONDAY), "Lo terminás mañana");
+    SAYS(say::thisWeek(340, 270).join("/"), "esta semana,/1 h 10 min más/que la anterior"); SAYS(say::thisWeek(0, 45).join("/"), "esta semana,/45 min menos/que la anterior"); SAYS(say::thisWeek(45, 45).join("/"), "esta semana,/igual que la anterior"); SAYS(say::thisWeek(45, -1).join("/"), "esta semana"); SAYS(say::thisWeek(0, 0).join("/"), "esta semana");
+    SAYS(say::exactly(0), "0 min"); SAYS(say::exactly(300), "5 h"); SAYS(say::exactly(340), "5 h 40 min"); SAYS(say::finishedBooks(1), "libro terminado este año");
+}
+
+int main() { talk(); places(); pace(); meaning(); summary(); printf("%d checks, %d wrong\n", checks, wrong); return wrong ? 1 : 0; }

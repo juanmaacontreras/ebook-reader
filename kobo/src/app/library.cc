@@ -77,7 +77,7 @@ QImage toPanel(const QImage &from) {
 static QHash<QString, QImage> kept;
 void forgetCovers() { kept.clear(); }
 QImage cover(const ui::Book &b, int w, int h) {
-    QString key = QString("%1|%2").arg(b.id).arg(w); QHash<QString, QImage>::iterator i = kept.find(key);
+    QString key = QString("%1|%2|%3").arg(b.id).arg(w).arg(h); QHash<QString, QImage>::iterator i = kept.find(key);
     if (i != kept.end()) return *i;
     QImage im(pictureFor(b.id));
     if (!im.isNull()) im = toPanel(im.scaled(w * 2, h * 2, Qt::KeepAspectRatio, Qt::SmoothTransformation));

@@ -46,7 +46,7 @@ private:
     void viewChanged();                                    // it went to a book or came back from it
     ui::Status status() const;
     void readBooks(); void fill(ui::Book *b, QString *chapter = 0) const;           // fill: the time left of a book and the chapter one is in
-    void showShelf(bool flash); void drawShelf(bool flash = false);
+    void showShelf(bool flash); QVector<ui::Book> shelved(); void drawShelf(bool flash = false);
     void open(const ui::Book &b); void bookOptions(const ui::Book &b); void setState(const ui::Book &b, int state); void libraryChanged();
     QImage pageImage();                                    // the page, without what we put over it
     double light() const; void setLight(qreal at, bool done);
@@ -54,6 +54,9 @@ private:
     // alone.cc
     void listenAlone(); void wakes(); void cover(Rest why); void notice(const ui::Strip &s, const char *what); void noticeWaiting(); void noticeOver(const char *what); void batteryIs(int level);
     void sheet(const Panel::Sheet &s, const ui::Act &outside); void asks(QWidget *dialog); void answer(QWidget *dialog, bool yes);
+
+    // summary.cc
+    void showSummary(); void drawSummary();
 
     // settings.cc
     void showSettings(); void fillSettings(); void settingsChanged(); void applyTheme(); void syncNow(); void askStock(); void listenToKobo();
@@ -92,8 +95,8 @@ private:
 
     Panel *base, *over, *top, *lid;                        // a whole screen; what comes up over it or over the page; the bar's upper part; over everything, while nobody can use it
     QWidget *book; QString bookId;                         // Nickel's view of the open book
-    enum { SHELF, SETTINGS, NETWORKS, KEY } where;         // which of our whole screens, while no book is open
-    ui::Settings set; ui::Wifi nets; QString joining, person, secret; bool keyed, searched, syncing, syncFailed;       // joining: the network we are waiting for; keyed: with a key just written
+    enum { SHELF, SUMMARY, SETTINGS, NETWORKS, KEY } where;         // which of our whole screens, while no book is open
+    ui::Summary sum; ui::Settings set; ui::Wifi nets; QString joining, person, secret; bool keyed, searched, syncing, syncFailed;       // joining: the network we are waiting for; keyed: with a key just written
     ui::Home home; QVector<ui::Book> books; ui::Book card, held;
     ui::Bar bar; library::Contents contents; Way way; int turns; ui::Index chapters; ui::Letters type; nickel::Letters *letters;
     QSharedPointer<Words> text; QString query; ui::Keys keys; ui::Results results; QVector<Words::Hit> everywhere, hits; int hit, resultsPage; Way hitFrom; bool allBook;

@@ -30,7 +30,7 @@ App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new P
     if (N.lightNew && N.light && N.minLight && N.maxLight && N.setLight) { lamp = ::operator new(256); memset(lamp, 0, 256); N.lightNew(lamp, this); }
     static const char *const NEWS[] = { "volumeChanged(Volume)", "volumeRemoved(Volume)", "volumeAddedOrRemoved()", "volumeDownloadStatusChanged()" };
     if (N.volumes) for (int i = 0; i < 4; i++) nickel::listen(N.volumes(), NEWS[i], [this](void **) { libraryChanged(); });
-    home.settings = [this]() { showSettings(); }; applyTheme(); listenToKobo(); listenAlone();
+    home.summary = [this]() { showSummary(); }; home.settings = [this]() { showSettings(); }; applyTheme(); listenToKobo(); listenAlone();
     qApp->installEventFilter(this); attach();
 }
 
@@ -92,17 +92,21 @@ void App::showShelf(bool flash) {
     drawShelf(flash); offerVersion();
 }
 
-void App::drawShelf(bool flash) {
-    base->outside = Act();
-    // The card is the last book opened that isn't finished; the shelf, all the rest.
+// The card is the last book opened that isn't finished; the shelf, all the rest.
+QVector<Book> App::shelved() {
     QVector<Book> rest = books; home.card = 0;
     if (!rest.isEmpty() && rest[0].state == Reading) { card = rest[0]; rest.remove(0); home.card = &card; }
+    return rest;
+}
+
+void App::drawShelf(bool flash) {
+    base->outside = Act(); QVector<Book> rest = shelved();
     int first = home.card ? Home::FIRST : Home::NEXT, n = rest.size();
     home.pages = 1 + qMax(0, n - first + Home::NEXT - 1) / Home::NEXT; home.page = qBound(1, home.page, home.pages);
     home.notice = over->isVisible(); home.shelf = home.page == 1 ? rest.mid(0, first) : rest.mid(first + (home.page - 2) * Home::NEXT, Home::NEXT);
     home.status = status();
     base->show([this](Canvas &c) {
-        if (books.isEmpty()) { ui::status(c, home.status, home.settings); message(c, "book", say::emptyTitle(), say::emptyText()); } else ui::home(c, home);
+        if (books.isEmpty()) { ui::status(c, home.status, home.summary, home.settings); message(c, "book", say::emptyTitle(), say::emptyText()); } else ui::home(c, home);
     });
     if (flash) base->redraw(true);
 }
@@ -133,7 +137,7 @@ void App::setState(const Book &b, int state) {
 // Something changed in Kobo's library: a new book, one that finished downloading, a state set in Atril.
 void App::libraryChanged() {
     if (refreshing) return;
-    refreshing = true; later(this, 400, [this]() { refreshing = false; if (!ours || where != SHELF) return; library::forgetCovers(); readBooks(); if (!base->outside) drawShelf(); });
+    refreshing = true; later(this, 400, [this]() { refreshing = false; if (!ours || (where != SHELF && where != SUMMARY)) return; library::forgetCovers(); readBooks(); if (where == SUMMARY) drawSummary(); else if (!base->outside) drawShelf(); });
 }
 
 // --- the light ---------------------------------------------------------------------------------------------------------------

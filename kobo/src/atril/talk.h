@@ -15,9 +15,9 @@ struct Mark { QString id, book, file, text, note, made; int n, m, at, n2, m2, at
 struct Talk {
     int version; QString book;                 // the open one, if any, and the page it shows: its first sentence and when it was turned
     QString file; int n; QString when, seen;    // seen: the last place read elsewhere that we were told for this book
-    bool words;                                // also the words kept on other devices
+    bool words, summary; int zone;             // also the words kept on other devices; the summary of the reading, for a clock that many minutes ahead of UTC
     QVector<Mark> marks; QVariantList gone, read;       // gone: { id, when }; read: { id, book, from, to, words, seconds }
-    Talk() : version(0), n(0), words(false) {}
+    Talk() : version(0), n(0), words(false), summary(false), zone(0) {}
 };
 QByteArray write(const Talk &t);
 
@@ -27,6 +27,7 @@ struct Answer {
     struct Place { QString file, at, by; int n; bool newer; Place() : n(0), newer(false) {} } place;       // where the open book is on another device; by: "phone", "tablet", "pc" or nothing
     QMap<QString, int> pace;                   // words a minute by language, "es"
     bool toldWords; QVariantList words;        // { text, book, title, chapter }
+    QVariantMap summary;                       // as it is kept (count.h)
     QString library;                           // changes when Kobo's own sync has something to bring
     struct Update { int n; QString what; qint64 size; QString sha256; Update() : n(0), size(0) {} } update;
     Answer() : ok(false), toldWords(false) {}

@@ -20,14 +20,14 @@ typedef std::function<QImage(const Book &book, int width, int height)> Covers;
 struct Status { QString time; int battery; bool charging; Status() : battery(100), charging(false) {} };
 
 // --- pieces shared by several screens ---
-void status(Canvas &c, const Status &s, const Act &settings);
+void status(Canvas &c, const Status &s, const Act &summary, const Act &settings);
 void header(Canvas &c, const QString &title, const Act &back, const Act &close = Act());
 void pager(Canvas &c, int page, int pages, const std::function<void(int)> &go);
 
 // --- 1, 2, 21: the library. Notices leave it without the page numbers and the last row's lines ---
 struct Home {
     Status status; const Book *card; QVector<Book> shelf; int page, pages; bool notice; Covers cover;
-    std::function<void(const Book &)> open, hold; std::function<void(int)> go; Act settings;
+    std::function<void(const Book &)> open, hold; std::function<void(int)> go; Act summary, settings;
     Home() : card(0), page(1), pages(1), notice(false) {}
     static const int FIRST = 8, NEXT = 12;     // books of the first page (under the card) and of the others
 };
@@ -112,6 +112,15 @@ void settings(Canvas &c, const Settings &s);
 struct Network { QString name; int bars; bool locked, connected; QString note; Network() : bars(4), locked(false), connected(false) {} };
 struct Wifi { bool on; QVector<Network> networks; QString note; Act toggle, back; std::function<void(const Network &)> join; Wifi() : on(false) {} };
 void wifi(Canvas &c, const Wifi &w);
+
+// --- 35: the summary of the reading ---
+struct Summary {
+    const Book *book; QStringList about; QString ends;      // the one being read, if any; what is known of it, a line each; when it ends at this pace
+    QVector<int> days; int today; QString week; QStringList against;        // how much was read each day of this week; all of it, and next to the one before
+    int finished; QVector<Book> last; Covers cover; Act open, back;         // this year's; open: the one being read
+    Summary() : book(0), today(0), finished(0) {}
+};
+void summary(Canvas &c, const Summary &s);
 
 // --- 31, 32, 33 and the rest that fill the screen with one thing said ---
 void message(Canvas &c, const char *icon, const QString &title, const QString &text);

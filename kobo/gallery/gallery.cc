@@ -44,7 +44,7 @@ static void under(Canvas &c, QImage &im, const char *page) {
 
 static const Act &tap() { return NOTHING; }
 static Home shelfOf(bool notice = false) {
-    static Book card; card = first(); Home h; h.status = now(); h.card = &card; h.shelf = library().mid(0, 8); h.pages = 2; h.cover = cover; h.settings = tap(); h.notice = notice; return h;
+    static Book card; card = first(); Home h; h.status = now(); h.card = &card; h.shelf = library().mid(0, 8); h.pages = 2; h.cover = cover; h.summary = h.settings = tap(); h.notice = notice; return h;
 }
 static Bar bar() { Bar b; b.status = now(); b.chapter = "Capítulo 55. El mayor Cavalcanti"; b.at = .506; b.left = say::leftInChapter(16); b.right = say::leftInBook(20 * 60); b.light = .28; b.back = b.search = b.index = b.type = tap(); return b; }
 static Index chapters() {
@@ -74,6 +74,18 @@ static Wifi networks() {
     Wifi w; w.on = true; w.back = tap(); for (int i = 0; i < 5; i++) { Network n; n.name = N[i].n; n.bars = N[i].b; n.locked = N[i].l; n.connected = N[i].c; w.networks << n; } return w;
 }
 static Ask question(const QString &q, const QString &t, const QString &yes) { Ask a; a.question = q; a.text = t; a.no = say::cancel(); a.yes = yes; return a; }
+
+static Summary reading() {
+    static Book b; b = first(); static const int WEEK[] = { 52, 38, 70, 45, 0, 85, 50 }; const QDate today(2026, 12, 28); Summary s; s.book = &b; s.cover = cover; s.back = s.open = tap();
+    s.about << say::readSince(20 * 60, QDate(2026, 12, 2), today) << say::paceOf(212); s.ends = say::ends(QDate(2027, 1, 22), today); for (int i = 0; i < 7; i++) s.days << WEEK[i] * 60;
+    s.today = 6; s.week = say::exactly(340); s.against = say::thisWeek(340, 270); s.finished = 12; s.last = library().mid(1, 6); return s;
+}
+// A long title, a Tuesday of much reading, a single book finished, and that one without a picture.
+static Summary early() {
+    static Book b; b = book("2", "Análisis Matemático II: integrales múltiples, series y ecuaciones diferenciales", "Segundo parcial", Reading, .5); const QDate today(2026, 9, 25); Summary s = reading(); s.book = &b; s.about.clear();
+    s.about << say::readSince(155, QDate(2026, 9, 24).addDays(-3), today) << say::paceOf(187); s.ends = say::ends(today.addDays(1), today); s.days = QVector<int>(7, 0); s.days[0] = 5 * 60; s.days[1] = 820 * 60;
+    s.today = 1; s.week = say::exactly(825); s.against = say::thisWeek(825, 1470); s.finished = 1; s.last.clear(); s.last << book("none", "Los tres mosqueteros", "Alexandre Dumas", Finished, 1); return s;
+}
 
 typedef std::function<void(Canvas &, QImage &)> Draw;
 static QMap<QString, Draw> all() {
@@ -120,9 +132,13 @@ static QMap<QString, Draw> all() {
     ON("28b") { (void)im; message(c, "usb", say::onPc(), say::onPcText()); };
     ON("29") { (void)im; home(c, shelfOf()); ask(c, question(say::startOver(), say::startOverText(), say::startOverYes())); };
     ON("30") { (void)im; settings(c, options(false, "Al día, hace 5 min")); ask(c, question(say::toStock(), say::toStockText(), say::restart())); };
-    ON("31") { (void)im; status(c, now(), tap()); message(c, "book", say::emptyTitle(), say::emptyText()); };
+    ON("31") { (void)im; status(c, now(), tap(), tap()); message(c, "book", say::emptyTitle(), say::emptyText()); };
     ON("32") { (void)im; message(c, "power", say::offTitle(), say::offText()); };
     ON("33") { (void)im; message(c, "battery-charging", say::emptyBattery(), say::emptyBatteryText()); };
+    ON("35") { (void)im; summary(c, reading()); };
+    ON("35b") { (void)im; summary(c, early()); };
+    ON("35c") { (void)im; Summary s = reading(); s.book = 0; s.days = QVector<int>(7, 0); s.today = 0; s.week = say::exactly(0); s.against = say::thisWeek(0, 0); s.finished = 0; summary(c, s); };
+    ON("35d") { (void)im; header(c, say::summary(), tap()); message(c, "chart", say::noReading(), say::noReadingText()); };
     #undef ON
     return s;
 }
