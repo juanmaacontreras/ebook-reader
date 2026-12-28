@@ -168,7 +168,7 @@ bool App::eventFilter(QObject *o, QEvent *e) {
         if (!sheet && !swallow) break;
         QWidget *w = qobject_cast<QWidget *>(o); if (!w || w == over || w == top || w == lid) break;
         if (nickel::is(w, "SelectionHandle")) { if (begins) later(this, 0, [this]() { closeOver(); }); break; }      // a word grows into a phrase
-        if (over->lets) { if (begins) later(this, 0, [this]() { closeOver(); }); break; }
+        if (over->lets) { if (begins) later(this, 0, [this]() { if (over->lets) closeOver(); }); break; }       // unless what was touched already put something else there
         if (begins && !swallow) { swallow = true; later(this, 0, [this]() { if (over->outside) { Act f = over->outside; f(); } else closeOver(); }); }
         e->accept(); return true;
     }
