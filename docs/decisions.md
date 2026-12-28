@@ -436,3 +436,35 @@
   minutes and nothing left to narrate (`worker/visit.py`, `QUIT_WITH_APP=1`); what was asked still
   finishes with the app closed (point 3). A book cut short by switching the PC off goes on the next
   time Atril is opened there, no longer at login; until then phones show it as "PC apagada".
+- **2026-12-28 — Our own interface inside the Kobo.** Juanma: "nuestra propia interfaz gráfica dentro del Kobo", from
+  scratch and not KOReader, "y además para tener una mejor conexión con Atril". He asked for proposals before any work,
+  went through every screen ("quiero ver todo, no quiero que haya nada al pedo") and approved them with "Mandale". It is
+  an add-on inside Kobo's program (`kobo/`, `docs/kobo-interface.md`), not another system: his books and account stay, and
+  so does the way back.
+  1. **Use ours and forget Kobo's** ("siempre que quiera, te digo che volvamos al kobo original y vuelve"): nothing of
+     Kobo's shows by itself; the way back is one line at the end of the settings. How far to go was left to Claude.
+  2. **The battery must not suffer** ("tampoco quiero que me dure una sola hora la batería"): the add-on never turns the
+     Wi-Fi on, does nothing while he reads, and asks Atril once when the Wi-Fi is already on.
+  3. Asleep it shows a kept word with its meaning (22C, over A and B).
+  4. **On waking it goes by itself to the sentence he reached on the phone**, with "Volver". If he already turned a page it
+     only offers to go. Not second by second, for the battery.
+  5. A word he keeps on the Kobo is blue in Atril, a phrase green. Every highlight already made on the Kobo goes up the first time.
+  6. Pages are timed on the Kobo one by one, so its speed is measured like the app's (it changes 2026-11-15, "Not built on purpose").
+  7. The Kobo itself is in Spanish since the first install ("si es necesario pasame el kobo a español"): it was in English, and
+     the Spanish dictionary only comes with that language.
+- **2026-12-28 — The reading summary on the Kobo.** "¿Podría ver las stats también en el Kobo?" → **option C**, all on one
+  screen without buttons (over A = the week with month and year, B = the month in squares): the book being read and the day it
+  ends at this pace, the week by days, the finished books of the year. The function adds it up with the app's own numbers.
+- **2026-12-28 — The Kobo's look is apart from the app's.** He asked whether changing the app would change the Kobo too: no.
+  Same colours, icons and words, separate code (e-ink has greys and no animation). A change he asks for is made in both or in
+  one, saying which; each side gets it by its own update.
+- **2026-12-28 — Version 2 of the Kobo's interface: "la sincronización tiene que ser superlativa".** He opened a book on the Kobo and
+  asked why his place wasn't on the phone yet, and whether highlights would be on both.
+  1. **One place for every device, the last one read.** "Volver" on the Kobo now makes that page everyone's (before, it only turned
+     back there, and the next opening jumped again). Reading on behind a place it hadn't heard of still takes nobody back.
+  2. **The place goes at once** on closing the book or putting the Kobo to sleep, and the antenna goes off as soon as it was
+     said. It may ask for the Wi-Fi for that alone: this changes point 2 of the entry above ("never turns the Wi-Fi on"). While he
+     reads, still nothing.
+  3. **Highlights of the phone and the PC are on the Kobo's page**, and go from it when they are taken away there. Written by Kobo's
+     own code, so his Kobo account's cloud gets them too, like any highlight made on the Kobo (told to him).
+  4. A finished book opened for a look (10 pages) stays finished and moves nobody's place.

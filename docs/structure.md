@@ -65,13 +65,24 @@ tts-worker/               narration worker for the PC (Python 3.12, uv)
   worker/supa.py          Supabase Auth/PostgREST/Storage client (signs in as the user)
   compare_voices.py       renders the same passages with every candidate voice
   run.sh / run.bat        one-step install + run (Linux / Windows), optional autostart
+kobo/                     Atril's own interface inside the Kobo: an add-on for its program (C++11, Qt 5.2) — see docs/kobo-interface.md
+  src/main.cc             the door into Nickel: which of its calls are changed, the guard against bad starts
+  src/nickel/             Nickel's functions by name, its signals, letters, networks, crash notes: the only part that depends on the firmware
+  src/ui/                 the screens over a Canvas, texts (strings.h, all the copy), icons (tools/icons.py, from estilo); knows no Nickel
+  src/app/                what the screens do: shelf, book, bar, words, marks, search, settings, summary, sleep and cable (alone.cc)
+  src/atril/              the exchange with Atril (talk), the page's timing (pace), the summary's sums (count): plain, tested without a Kobo
+  gallery/                draws every screen with samples, to compare with the approved drawings
+  test/                   test.cc and talk.json, the sample of the exchange that the function's tests read too
+  lab/                    the simulated Kobo: the real program on a PC, a pretend Atril, and a window to try it with the mouse
+  VERSION                 number and what is new, as the Kobo shows it; NickelHook/ = pgaskin's hook library
 supabase/schema.sql       full schema, idempotent (tables, RLS, triggers, buckets, Realtime)
-supabase/functions/kobo/  Edge Function: Atril as a Kobo's store (index.ts I/O, logic.ts pure + logic_test.ts)
+supabase/functions/kobo/  Edge Function: Atril as a Kobo's store (index.ts I/O, logic.ts pure + logic_test.ts); addon.ts = our
+                          interface's half; fake.ts = a database in memory for index_test.ts and the simulated Kobo
 supabase/kobo.sql         pg_cron job that keeps the Kobo function warm (one call a minute)
 supabase/functions/bitacora/  Edge Function: sessions to Bitácora every 15 min (index.ts I/O, logic.ts pure + logic_test.ts); cron in supabase/bitacora.sql
 tools/screenshots.py      renders the real app in headless Chromium (design proposals)
 tools/kobo_e2e.py         Kobo sync end to end against the real backend (temporary account, cleaned up)
 tools/sync_e2e.py         device-to-device sync timing and rules (two headless devices + a simulated Kobo), real backend
 tools/e2e_common.py       shared by both: temporary account, HTTP/SQL helpers, signing the app in
-.github/workflows/        build.yml (test → APK + AppImage + NSIS → Release on main), keepalive.yml
+.github/workflows/        build.yml (test → APK + AppImage + NSIS + the Kobo's package → Release on main), keepalive.yml
 ```

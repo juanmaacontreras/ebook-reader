@@ -4,6 +4,9 @@
 
 ## Kobo
 
+> Our own interface inside the device (`kobo/`) has its own document, `docs/kobo-interface.md`. It adds two routes to this
+> function, `POST atril` and `GET atril/package` (`addon.ts`), and changes nothing of what is below: Kobo's own sync goes on.
+
 - **Protocol**: Kobo's store API as Calibre-Web reverse-engineered it, served by
   `supabase/functions/kobo` at `https://<ref>.supabase.co/functions/v1/kobo/<token>`
   (the Kobo's `[OneStoreServices] api_endpoint`). `v1/initialization` proxies
@@ -47,6 +50,8 @@
   (`device_kind` 'ereader', words between the two places; the rows carry no
   speed, the app works it out from blocks of chained reports, see "Kobo blocks"
   in `docs/decisions.md`). Removing a book on the Kobo only hides it there (`kobo_books.removed`).
+  A finished book opened on the Kobo and put back as finished within a day keeps its `finished_at`. The device may send the same report twice at once (seen 1 ms apart, 2026-12-28): the session's id comes from what it says
+  (`putState`), so its minutes count once.
 - **Security**: deployed with JWT verification off (the device can't send one;
   the user authorized it 2026-11-02). The token is the credential, only its
   SHA-256 stored in `kobo_devices`; the function is the one place using the
@@ -109,14 +114,14 @@
   offer goes 30 min ahead (`OFFER_AHEAD_MS`), in case the device keeps the answer it got on
   waking and compares it on an offline reopening. **Not known yet** whether it does. Safe
   either way: every device time is capped at now (`deviceTime`). Workaround that always
-  worked: on waking, close and reopen the book within ~30 s.
-- **Subject as series (2026-11-10, not deployed, not seen on the device)**: a book with
+  worked: on waking, close and reopen the book within ~30 s. **With our interface** none of this matters: on waking it asks
+  by itself (`POST atril`) and goes to the place (checked in the simulated Kobo only).
+- **Subject as series (2026-11-10; the device showed it that day)**: a book with
   `books.subject` goes with `Series` in its metadata (name = the subject, number = its
   place among that subject's books by `added_at`; `seriesId`, `seriesNumbers` in
   logic.ts), in the shape Calibre-Web sends. Books without a subject carry none. The
   device learns it when the book is sent again in a sync (`books.synced_at` moves), so
-  books it already has need a touch. To see on the device: the series under the title
-  and in its Series tab.
+  books it already has need a touch.
 - **A replaced book (2026-11-10)**: the device keeps the file of an id it already has,
   whatever it is told. Tried on the real device the same day, all without a `download/`
   in `kobo_log`: a *changed* entry (03:36 UTC); removed and new in one round (13:51: it
@@ -156,4 +161,8 @@
   answers for minutes, a 404 too.
 - **Deploy**: `SUPABASE_ACCESS_TOKEN=<short-lived PAT> npx supabase functions
   deploy kobo --project-ref uxavtsscsgtcjxfmfwrp --use-api --no-verify-jwt`
-  (CLI in the scratchpad). CI runs `deno check` + `deno test` on it.
+  (CLI in the scratchpad). CI runs `deno check` + `deno test` on it. `index_test.ts` runs the whole function over a database
+  in memory (`fake.ts`). The summary for the Kobo needs the view `reading_hours`: apply `supabase/schema.sql` first (without
+  it everything else works and the log says "no summary"). Deployed on 2026-12-28 with `addon.ts`, the view applied. In a script the
+  CLI needs `--yes`. `tools/kobo_e2e.py` checks both halves against the real backend, in about 2.5 min: let it finish, it deletes
+  its account at the end.

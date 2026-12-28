@@ -36,6 +36,8 @@ Not verified yet / to watch:
   timers a hidden WebView may slow down (Capacitor keeps timers running:
   `KeepRunning` defaults to true).
 - Chatterbox's first chapter takes ~2.5× its length to generate; Kokoro ~1 min.
+- Our interface on the Kobo (`kobo/`): on his since 2026-12-28; it starts, talks to Atril and its highlights went up exact.
+  What is still to be seen there, in `docs/kobo-interface.md`, "Only the device can tell".
 
 ## App gotchas
 
