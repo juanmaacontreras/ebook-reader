@@ -1,0 +1,83 @@
+// Every word the interface says, in one place: Spanish of the River Plate, in the voice of a published product.
+#pragma once
+#include <QString>
+#include <QStringList>
+
+namespace say {
+
+// 1385 -> "1.385"
+inline QString number(int n) { QString s = QString::number(n); for (int i = s.size() - 3; i > (n < 0 ? 1 : 0); i -= 3) s.insert(i, '.'); return s; }
+inline QString of(int n, int all) { return number(n) + " de " + number(all); }
+inline QString page(int n) { return "Página " + number(n); }
+// Minutes as the app writes them; from three hours on, whole hours.
+inline QString duration(int min) {
+    if (min < 60) return QString("%1 min").arg(qMax(1, min));
+    if (min >= 180) return QString("%1 h").arg((min + 30) / 60);
+    return min % 60 ? QString("%1 h %2 min").arg(min / 60).arg(min % 60) : QString("%1 h").arg(min / 60);
+}
+inline QString left(int min) { return (min == 1 ? "Queda " : "Quedan ") + duration(min); }
+inline QString leftInChapter(int min) { return left(min) + " del capítulo"; }
+inline QString leftInBook(int min) { return duration(min) + " del libro"; }
+inline QString ago(int min) {
+    if (min < 1) return "recién";
+    if (min < 60) return QString("hace %1 min").arg(min);
+    if (min < 1440) return QString("hace %1 h").arg((min + 30) / 60);
+    int d = (min + 720) / 1440; return d == 1 ? QString("hace 1 día") : QString("hace %1 días").arg(d);
+}
+
+// home
+#define SAY(name, text) inline QString name() { return QString::fromUtf8(text); }
+SAY(fresh, "Nuevo")
+inline QStringList states() { return QStringList() << "Por leer" << "Leyendo" << "Terminado"; }
+SAY(emptyTitle, "Tu biblioteca está vacía")
+SAY(emptyText, "Agregá un EPUB en Atril y aparece acá.")
+
+// reading
+inline QString backTo(int page) { return "Volver a la " + number(page); }
+SAY(index, "Índice")
+SAY(font, "Letra") SAY(size, "Tamaño") SAY(weight, "Grosor") SAY(spacing, "Interlineado") SAY(margins, "Márgenes") SAY(justified, "Justificado")
+inline QStringList spacings() { return QStringList() << "Justo" << "Normal" << "Amplio"; }
+inline QStringList marginSizes() { return QStringList() << "Chicos" << "Medios" << "Grandes"; }
+SAY(finished, "¿Lo terminaste?") SAY(notYet, "Todavía no") SAY(yesFinished, "Sí, terminado")
+
+// words, phrases, links
+SAY(keep, "Guardar") SAY(remove, "Quitar") SAY(search, "Buscar") SAY(noDefinition, "No está en el diccionario.")
+SAY(noDictionary, "Falta el diccionario. Se descarga con Wi-Fi.")
+SAY(highlight, "Resaltar") SAY(unhighlight, "Quitar resaltado") SAY(back, "Volver") SAY(go, "Ir")
+
+// search
+SAY(soFar, "Hasta donde leíste") SAY(wholeBook, "Todo el libro") SAY(space, "espacio")
+SAY(notSoFar, "No aparece hasta donde leíste.") SAY(notFound, "No aparece en el libro.") SAY(searching, "Buscando…")
+
+// read somewhere else. `where`: "phone", "tablet", "pc"
+inline QString readOn(const QString &where) { return where == "tablet" ? "Seguiste en la tablet" : where == "pc" ? "Seguiste en la PC" : "Seguiste en el celular"; }
+inline QString wereAt(const QString &chapter) { return "Acá ibas por " + chapter; }
+
+// settings
+SAY(settings, "Ajustes") SAY(brightness, "Brillo") SAY(nightWarmth, "Luz cálida de noche") SAY(warmth, "Calidez")
+inline QStringList themes() { return QStringList() << "Claro" << "Oscuro" << "Auto"; }
+SAY(wifi, "Wi-Fi") SAY(wifiOff, "Encendelo para sincronizar con Atril.") SAY(wifiSearching, "Buscando redes…") SAY(connected, "Conectado") SAY(connecting, "Conectando…")
+SAY(connect, "Conectar") SAY(wrongKey, "No se pudo conectar. Revisá la clave.") SAY(off, "Apagado")
+SAY(atril, "Atril") SAY(syncing, "Sincronizando…") SAY(offline, "Sin conexión") SAY(never, "Sin sincronizar")
+inline QString upToDate(int min) { return "Al día, " + ago(min); }
+SAY(stock, "Interfaz de Kobo")
+inline QString about(int battery, const QString &freeSpace, const QString &version) { return QString("Batería %1 %").arg(battery) + QString::fromUtf8(" · ") + freeSpace + QString::fromUtf8(" libres · Versión ") + version; }
+
+// notices
+SAY(newVersion, "Versión nueva") SAY(update, "Actualizar")
+inline QString batteryLow(int p) { return QString("Queda %1 % de batería").arg(p); }
+SAY(charging, "Cargando") SAY(charged, "Batería completa") SAY(copyFiles, "Pasar archivos")
+inline QString fullIn(int min) { return "Completa en " + (min < 60 ? QString("%1 min").arg(min) : min < 90 ? QString("1 hora") : QString("%1 horas").arg((min + 30) / 60)); }
+
+// once in a while
+SAY(startOver, "¿Volver a empezar?") SAY(startOverText, "Tu lugar vuelve al principio en todos tus dispositivos.") SAY(startOverYes, "Volver a empezar")
+SAY(toStock, "¿Volver a la interfaz de Kobo?")
+SAY(toStockText, "El Kobo se reinicia. Tus libros y tu lugar no cambian. Para volver acá, entrá a Más y tocá Atril.")
+SAY(restart, "Reiniciar") SAY(cancel, "Cancelar")
+SAY(offTitle, "Apagado") SAY(offText, "Mantené apretado el botón para encenderlo.")
+SAY(emptyBattery, "Sin batería") SAY(emptyBatteryText, "Conectá el cargador.")
+SAY(updating, "Actualizando") SAY(updatingText, "El Kobo se reinicia solo. No lo apagues.")
+SAY(onPc, "Conectado a la PC") SAY(onPcText, "Para volver a leer, expulsalo en la PC y desconectá el cable.")
+#undef SAY
+
+}

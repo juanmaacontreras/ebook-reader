@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/atril">
+    <file>fonts/Atril400.ttf</file><file>fonts/Atril500.ttf</file><file>fonts/Atril600.ttf</file><file>fonts/Atril700.ttf</file><file>fonts/Atril800.ttf</file>
+  </qresource>
+</RCC>
