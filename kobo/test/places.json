@@ -1,0 +1,119 @@
+{
+ "page": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" lang=\"es\"><head><title>El faro</title><style>p { margin: 0 }</style></head>\n<body class=\"cap\"><div id=\"book-columns\"><div id=\"book-inner\">\n  <!-- lo que nadie lee -->\n  <section epub:type=\"chapter\" id=\"c1\">\n    <h1><span class=\"koboSpan\" id=\"kobo.1.1\">Capítulo 2 </span><br /><small><span class=\"koboSpan\" id=\"kobo.1.2\">El faro</span></small></h1>\n    <p><span class=\"koboSpan\" id=\"kobo.2.1\">Llovía sobre el puerto.</span> <span class=\"koboSpan\" id=\"kobo.3.1\">El farero </span><i><span class=\"koboSpan\" id=\"kobo.3.2\">no</span></i><span class=\"koboSpan\" id=\"kobo.3.3\"> bajó:   miraba las </span><b><span class=\"koboSpan\" id=\"kobo.3.4\">luces de </span><em><span class=\"koboSpan\" id=\"kobo.3.5\">la otra orilla</span></em></b><span class=\"koboSpan\" id=\"kobo.3.6\">, inmóvil</span><a epub:type=\"noteref\" href=\"#n1\">1</a><span class=\"koboSpan\" id=\"kobo.3.7\">.</span>\n      <span class=\"koboSpan\" id=\"kobo.4.1\">—¿Vos lo viste? —preguntó.</span></p>\n    <p></p>\n    <div><span class=\"koboSpan\" id=\"kobo.5.1\">Suelto &amp; sin párrafo.</span><p id=\"p[3]\"><span class=\"koboSpan\" id=\"kobo.6.1\">Agua y sal &lt;todo&gt; el año: 299.792 pasos.</span></p> <span class=\"koboSpan\" id=\"kobo.7.1\">Después, nada.</span> <img src=\"faro.jpg\" alt=\"El faro\" /> <span class=\"koboSpan\" id=\"kobo.8.1\">Ni un barco 🚢 pasó.</span></div>\n    <blockquote><p><span class=\"a\"><span><span class=\"koboSpan\" id=\"kobo.9.1\">Dos</span></span><span class=\"koboSpan\" id=\"kobo.9.2\"> </span><span><span class=\"koboSpan\" id=\"kobo.9.3\">veces.</span></span></span> <!-- y otra --> <span class=\"koboSpan\" id=\"kobo.10.1\">Tres veces.</span></p></blockquote>\n    <aside epub:type=\"footnote\" id=\"n1\"><p>1. Así lo contaba <i>ella</i>.</p></aside>\n  </section>\n</div></div></body></html>",
+ "places": [
+  {
+   "n": 1,
+   "m": 1,
+   "path": "/4/2/2/1:0",
+   "text": "Capítulo 2 "
+  },
+  {
+   "n": 1,
+   "m": 2,
+   "path": "/4/2/2/4/1:0",
+   "text": "El faro"
+  },
+  {
+   "n": 2,
+   "m": 1,
+   "path": "/4/2/4/1:0",
+   "text": "Llovía sobre el puerto."
+  },
+  {
+   "n": 3,
+   "m": 1,
+   "path": "/4/2/4/1:24",
+   "text": "El farero "
+  },
+  {
+   "n": 3,
+   "m": 2,
+   "path": "/4/2/4/2/1:0",
+   "text": "no"
+  },
+  {
+   "n": 3,
+   "m": 3,
+   "path": "/4/2/4/3:0",
+   "text": " bajó:   miraba las "
+  },
+  {
+   "n": 3,
+   "m": 4,
+   "path": "/4/2/4/4/1:0",
+   "text": "luces de "
+  },
+  {
+   "n": 3,
+   "m": 5,
+   "path": "/4/2/4/4/2/1:0",
+   "text": "la otra orilla"
+  },
+  {
+   "n": 3,
+   "m": 6,
+   "path": "/4/2/4/5:0",
+   "text": ", inmóvil"
+  },
+  {
+   "n": 3,
+   "m": 7,
+   "path": "/4/2/4/7:0",
+   "text": "."
+  },
+  {
+   "n": 4,
+   "m": 1,
+   "path": "/4/2/4/7:8",
+   "text": "—¿Vos lo viste? —preguntó."
+  },
+  {
+   "n": 5,
+   "m": 1,
+   "path": "/4/2/8/1:0",
+   "text": "Suelto & sin párrafo."
+  },
+  {
+   "n": 6,
+   "m": 1,
+   "path": "/4/2/8/2/1:0",
+   "text": "Agua y sal <todo> el año: 299.792 pasos."
+  },
+  {
+   "n": 7,
+   "m": 1,
+   "path": "/4/2/8/3:1",
+   "text": "Después, nada."
+  },
+  {
+   "n": 8,
+   "m": 1,
+   "path": "/4/2/8/5:1",
+   "text": "Ni un barco 🚢 pasó."
+  },
+  {
+   "n": 9,
+   "m": 1,
+   "path": "/4/2/10/2/2/2/1:0",
+   "text": "Dos"
+  },
+  {
+   "n": 9,
+   "m": 2,
+   "path": "/4/2/10/2/2/3:0",
+   "text": " "
+  },
+  {
+   "n": 9,
+   "m": 3,
+   "path": "/4/2/10/2/2/4/1:0",
+   "text": "veces."
+  },
+  {
+   "n": 10,
+   "m": 1,
+   "path": "/4/2/10/2/3:2",
+   "text": "Tres veces."
+  }
+ ]
+}

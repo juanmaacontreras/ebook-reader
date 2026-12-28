@@ -27,6 +27,7 @@ over a command. The user does all on-device testing.
 - **Don't leave unused software installed.** Tools needed only for a session
   (Node, Playwright, Chromium, Android SDK) go in the session scratchpad, not
   in the system. If a dependency is tried and dropped, remove it right away.
+- **Small things, fast**: only what was asked, checked where it changed; offer the rest in one line.
 - Releases come from `main` only. Work on a branch, let CI build, merge.
 - Never put secrets in the repo. The Supabase URL and publishable key in
   `client/src/config.ts` are public by design (RLS + allow-listed sign-up).
@@ -73,7 +74,8 @@ claude-budget  # startup context, must stay < 3000 tokens
 | running, verifying, the user's PC install, or applying schema changes | `docs/operations.md` |
 | changing a behavior the user chose (check the dated log first) | `docs/decisions.md` |
 | debugging taps, silent narration, GPU OOM; what is unconfirmed on devices | `docs/state-and-gotchas.md` |
-| anything Kobo (protocol, KEPUB, sync rules, security, deploy) | `docs/kobo.md` |
+| Kobo's sync (protocol, KEPUB, rules, security, deploy) | `docs/kobo.md` |
+| our interface inside the Kobo (`kobo/`: screens, firmware, its simulator, versions) | `docs/kobo-interface.md`, `kobo/README.md` |
 | sessions sent to Bitácora (contract, function, cron, `books.subject`) | `docs/bitacora.md` |
 | proposing new features | `docs/roadmap.md`, `IDEAS.md` |
 

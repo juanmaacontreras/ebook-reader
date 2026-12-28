@@ -17,6 +17,8 @@
   `python -m unittest discover -s tests` runs anywhere (stdlib only).
 - Android/desktop builds: CI. Locally only if needed, with SDK/Rust in the
   scratchpad.
+- The Kobo's interface: `kobo/README.md` (build, tests, versions, install, remove) and `kobo/lab/README.md` (a simulated Kobo
+  on the PC, also as a window for the user to try a change with the mouse before it is published).
 
 ## The user's Arch PC (installed 2026-10-21)
 

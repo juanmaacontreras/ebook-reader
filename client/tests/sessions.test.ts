@@ -178,4 +178,18 @@ describe('withEreaderPace', () => {
     expect(pace([app(20, 200), kobo(20, 20, 1400)])).toEqual([['app', 4000, 1200]])    // 70 wpm next to 200: left open
     expect(pace([app(20, 200), kobo(20, 20, 4200)]).length).toBe(2)
   })
+
+  // Pages timed one by one by Atril's own interface on the Kobo: a speed, without time.
+  const timed = (endMin: number, minutes: number, wpm: number, book = 'b'): ReadingSession => ({
+    ...kobo(endMin, minutes, 0, book), id: `${book}t${endMin}`, seconds: 0, pace_words: wpm * minutes, pace_seconds: minutes * 60,
+  })
+
+  it('takes the timed pages as they are, and not the block of the same reading', () => {
+    expect(pace([kobo(20, 20, 4400), timed(18, 15, 210)])).toEqual([['bt18', 3150, 900]])
+    expect(pace([kobo(20, 20, 4400), timed(18, 15, 210, 'c'), timed(60, 15, 210)]).map(r => r[0])).toEqual(['b20', 'ct18', 'bt60'])
+  })
+
+  it('compares the blocks with the timed pages too', () => {
+    expect(pace([timed(-600, 20, 200), kobo(20, 20, 1400)]).map(r => r[0])).toEqual(['bt-600'])
+  })
 })
