@@ -51,9 +51,10 @@ void setState(const QString &id, int state) {
     if (N.volumeGone) N.volumeGone(v.at());
 }
 
+QObject *reader() { if (QWidget *r = reading()) foreach (QObject *o, r->findChildren<QObject *>()) if (is(o, "KepubBookReader")) return o; return 0; }
+
 bool picture(const QPoint &at, QImage *image, QString *caption) {
-    QObject *reader = 0; if (QWidget *r = reading()) foreach (QObject *o, r->findChildren<QObject *>()) if (is(o, "KepubBookReader")) reader = o;
-    if (!reader || !N.hit || !N.hitGone || !N.hitPicture) return false;
+    QObject *reader = nickel::reader(); if (!reader || !N.hit || !N.hitGone || !N.hitPicture) return false;
     typedef Room<16> Any; Any hit; N.hit(hit.at(), reader, at); *image = N.hitPicture(hit.at()).toImage();
     if (!image->isNull() && N.hitElement && N.elementGone && N.elementParent && N.elementFind && N.elementTag && N.elementText) {
         // Its caption: the one of the figure it is in.
@@ -84,6 +85,7 @@ Place::Place(const QString &book, const QString &file, int n, int m, int offset,
     N.markNew(mark.at()); void *k = mark.at(); N.nameMark(k, QString("atril"));           // without a name it doesn't move within a chapter
     N.setMarkBook(k, book); N.setMarkFile(k, file); N.setMarkStart(k, container(n, m)); N.setMarkStartChild(k, -99); N.setMarkStartAt(k, offset);
     N.setMarkEnd(k, container(n2 ? n2 : n, n2 ? m2 : m)); N.setMarkEndChild(k, -99); N.setMarkEndAt(k, n2 ? offset2 : offset);
+    if (n2 && N.setMarkOrigin) N.setMarkOrigin(k, 1);       // something found, not something he marked: that is how it can be taken away
 }
 bool here(QString *file, int *n, int *m, int *offset) {
     QWidget *r = reading(); if (!r || !N.here || !N.markPath) return false;

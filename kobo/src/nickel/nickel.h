@@ -57,12 +57,10 @@ typedef Room<128> Prefs;     // ReadingSettings, PowerSettings, ApplicationSetti
     X(void, goToChapter, (QWidget *, int), "_ZN11ReadingView11goToChapterEi") \
     X(int, tocIndex, (QWidget *), "_ZN11ReadingView8tocIndexEv") \
     X(int, fileIndex, (QWidget *), "_ZN11ReadingView12chapterIndexEv") \
-    X(int, filePage, (QWidget *), "_ZN11ReadingView11currentPageEv") \
-    X(int, filePages, (QWidget *), "_ZN11ReadingView10totalPagesEv") \
     X(void, here, (void *ret, QWidget *), "_ZN11ReadingView26bookmarkForCurrentLocationEv") \
     X(void, goToMark, (QWidget *, const void *mark), "_ZN11ReadingView12goToBookmarkERK8Bookmark") \
     X(void, showFound, (QWidget *, const void *mark), "_ZN11ReadingView21highlightSearchResultERK8Bookmark") \
-    X(void, hideFound, (QWidget *), "_ZN11ReadingView30unhighlightSearchResultsSignalEv") \
+    X(void, hideFound, (QObject *reader), "_ZN10WebkitView24unhighlightSearchResultsEv") \
     /* what is chosen on it */ \
     X(QString, chosenMark, (const QObject *menu), "_ZNK23SelectionMenuController15currentBookmarkEv") \
     X(void, markChosen, (QObject *, bool), "_ZN19SelectionController13saveHighlightEb") \
@@ -95,6 +93,7 @@ typedef Room<128> Prefs;     // ReadingSettings, PowerSettings, ApplicationSetti
     X(void, setMarkStartAt, (void *, const QVariant &), "_ZN8Bookmark14setStartOffsetERK8QVariant") \
     X(void, setMarkEnd, (void *, const QVariant &), "_ZN8Bookmark19setEndContainerPathERK8QVariant") \
     X(void, setMarkEndChild, (void *, const QVariant &), "_ZN8Bookmark25setEndContainerChildIndexERK8QVariant") \
+    X(void, setMarkOrigin, (void *, int), "_ZN8Bookmark9setOriginE14BookmarkOrigin") \
     X(void, setMarkEndAt, (void *, const QVariant &), "_ZN8Bookmark12setEndOffsetERK8QVariant") \
     /* settings */ \
     X(const void *, device, (), "_ZN6Device16getCurrentDeviceEv") \
@@ -189,6 +188,7 @@ bool lookUp();                                         // true when what everyth
 QWidget *window();                                     // Nickel's window, or null before it exists
 QWidget *view();                                       // what Nickel shows now, under anything of ours
 QWidget *reading();                                    // the book, when that is what it shows
+QObject *reader();                                          // and what draws its pages
 bool is(const QObject *o, const char *className);      // by its written class, with its parents
 
 bool open(const QString &volumeId);                    // opens a book by Nickel's own way

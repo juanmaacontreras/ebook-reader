@@ -25,6 +25,7 @@ public:
     void chosen(QObject *selection);                       // a word or a phrase was chosen on the page
 
     bool linkTouched(const void *mark);                    // false: don't follow it, it was a note
+    void webTouched(const QString &address);
     bool pictureHeld(const QPoint &at);                    // false: there is none there
     void ended();                                          // the page after the last one was asked for
     enum Rest { Awake, Asleep, Off, Empty, Lent };         // Lent: the storage is in the PC's hands

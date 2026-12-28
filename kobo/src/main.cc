@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QEvent>
 #include <QLayout>
+#include <QUrl>
 #include <cstdio>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -57,6 +58,7 @@ HOOK(void, showSelectionMenu, (QObject *selection)) { if (App::it) App::it->chos
 // What touching the page finds: a note, a link, a picture, the end.
 HOOK(void, followLink, (QWidget *view, const void *mark)) { if (!App::it || App::it->linkTouched(mark)) real_followLink(view, mark); }
 HOOK(void, showFootnoteDialog, (QWidget *view, const void *mark)) { if (App::it) atril_followLink(view, mark); else real_showFootnoteDialog(view, mark); }
+HOOK(void, navigateToURL, (QWidget *view, const QUrl &to)) { if (App::it) App::it->webTouched(to.toString()); else real_navigateToURL(view, to); }
 HOOK(void, startSelection, (QObject *selection, const void *gesture)) { if (!App::it || !nickel::N.fingerAt || !App::it->pictureHeld(nickel::N.fingerAt(gesture))) real_startSelection(selection, gesture); }
 HOOK(void, zoomImageAtPoint, (QObject *reader, const QPoint &at)) { if (!App::it || !App::it->pictureHeld(at)) real_zoomImageAtPoint(reader, at); }
 HOOK(void, showEndOfBookView, (QWidget *view)) { if (App::it) App::it->ended(); else real_showEndOfBookView(view); }
@@ -82,6 +84,7 @@ static struct nh_hook hooks[] = {
     TAKE(showSelectionMenu, "_ZN19SelectionController17showSelectionMenuEv"),
     TAKE(showFootnoteDialog, "_ZN11ReadingView18showFootnoteDialogERK8Bookmark"),
     TAKE(followLink, "_ZN11ReadingView10followLinkERK8Bookmark"),
+    TAKE(navigateToURL, "_ZN11ReadingView13navigateToURLERK4QUrl"),
     TAKE(startSelection, "_ZN19SelectionController14startSelectionEP10TapGesture"),
     TAKE(zoomImageAtPoint, "_ZN15KepubBookReader16zoomImageAtPointERK6QPoint"),
     TAKE(showEndOfBookView, "_ZN11ReadingView17showEndOfBookViewEv"),

@@ -24,7 +24,10 @@ void App::search() {
 
 // One line for each chapter where it appears, with the first of its places.
 void App::showResults() {
-    results.found.clear(); results.all = allBook; int file = N.fileIndex(book), fp = N.filePage(book), fps = N.filePages(book), end = file >= 0 && file < text->files.size() ? text->files[file].text.size() : 0, upTo = fps > 0 ? qreal(end) * fp / fps : end;
+    results.found.clear(); results.all = allBook;
+    // As far as one has read: the end of the page one is on, a page being what its file has divided by its pages.
+    int file = N.fileIndex(book), end = file >= 0 && file < text->files.size() ? text->files[file].text.size() : 0, pages = qMax(1, N.chapterPages(book)); Way w = here();
+    int at = w.n ? text->at(file, w.n, w.m, w.offset) : -1, upTo = at >= 0 ? at + 11 * end / (10 * pages) : qreal(end) * N.chapterPage(book) / pages;
     QVector<int> first; int last = -2; hits.clear();
     foreach (const Words::Hit &h, everywhere) { if (!allBook && (h.file > file || (h.file == file && h.at > upTo))) break; hits << h; }
     for (int i = 0; i < hits.size(); i++) {
@@ -61,4 +64,4 @@ void App::showHit() {
 }
 
 // The cross goes back to where one was reading.
-void App::leaveHits() { if (N.hideFound) N.hideFound(book); hits.clear(); everywhere.clear(); closeOver(); go(hitFrom); }
+void App::leaveHits() { if (QObject *r = N.hideFound ? nickel::reader() : 0) N.hideFound(r); hits.clear(); everywhere.clear(); closeOver(); go(hitFrom); }
