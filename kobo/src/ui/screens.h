@@ -74,9 +74,9 @@ qreal word(Canvas &c, const Word &w);
 
 // --- 11, 12, 14, 18, 19, 20, 26, 27, 28: one line at the bottom ---
 struct Strip {
-    const char *icon; qreal iconSize; QString title, text; QString button; const char *buttonIcon; bool quiet, wide; qreal least;
+    const char *icon; qreal iconSize; QString title, text; QString button; const char *buttonIcon; bool quiet, wide, goes; qreal least;        // goes: by itself, in a while
     Act press, close, prev, next; QString count;
-    Strip() : icon(""), iconSize(26), buttonIcon(""), quiet(false), wide(false), least(0) {}
+    Strip() : icon(""), iconSize(26), buttonIcon(""), quiet(false), wide(false), goes(false), least(0) {}
 };
 const qreal STRIP = 82;                        // its height
 qreal strip(Canvas &c, const Strip &s);

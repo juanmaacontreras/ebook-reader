@@ -477,3 +477,7 @@
     a change of it waits for GitHub about 3 minutes in all.
   - `Cargo.lock` is in the repo: without it each build took newer versions of its libraries and compiled over a hundred again.
     They only move with `cargo update`, now and then.
+- **2026-12-28 — Version 3 of the Kobo's interface: fewer blinks, and a line that goes by itself.** "Siento que hay muchos refrescos de
+  pantallas enteros": coming back to the shelf blinked twice and opening a book blinked the shelf first, because Nickel went on
+  drawing under ours. Now once each. And "apareció un cartel pero quedó ahí, la única forma es tocar volver": "Seguiste en…" goes after
+  8 s, or when the page is touched, which turns it as always. The way back stays in the bar.

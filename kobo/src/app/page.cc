@@ -22,6 +22,7 @@ bool App::linkTouched(const void *mark) {
             Strip s; s.icon = "undo"; s.title = title.isEmpty() ? say::page(way.page) : title; if (!title.isEmpty()) s.text = say::page(way.page); s.button = say::back(); s.quiet = true;
             s.press = [this]() { closeOver(); goBack(); }; return strip(c, s);
         });
+        goesAlone();
     });
     return true;
 }
@@ -72,7 +73,7 @@ void App::ended(bool closing) {
     store::set("askedEnd", (QStringList() << mark) + asked.mid(0, 49)); closeOver();
     Ask a; a.question = say::finished(); a.no = say::notYet(); a.yes = say::yesFinished(); a.icon = "check";
     if (!closing) {
-        a.onNo = [this]() { closeOver(); }; a.onYes = [this, id]() { closeOver(); N.closeBook(); later(this, 600, [this, id]() { chose(id, Finished); showShelf(false); }); };
+        a.onNo = [this]() { closeOver(); }; a.onYes = [this, id]() { closeOver(); closeBook(); later(this, 600, [this, id]() { chose(id, Finished); showShelf(false); }); };
         over->show(Panel::Screen(), [a](Canvas &c) { return ask(c, a); }); return;
     }
     a.onNo = [this]() { drawShelf(); }; a.onYes = [this, id]() { chose(id, Finished); readBooks(); drawShelf(); };

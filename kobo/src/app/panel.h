@@ -25,6 +25,7 @@ public:
     static ui::Look look;
     static std::function<QImage()> page;                   // what is under the sheets, the whole of it, in the panel's pixels
     std::function<void()> outside;                         // a sheet over a screen: what touching the rest does
+    bool lets;                                             // a line that only tells: the page under it stays in use
     std::function<void(qreal times, QPointF by, bool done)> stretch;       // a picture under the fingers: two of them apart or together, or one that drags
 
 protected:

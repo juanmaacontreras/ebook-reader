@@ -215,7 +215,7 @@ void App::follow(const QString &by, const QString &at, int wait) {
         saw(at); reveal(); atFile = N.fileIndex(book); atPage = N.chapterPage(book); touched = true; pace.lose(); nickel::log("place of %s: %s", qPrintable(by), same ? "it was this page" : "there");
         if (was.page <= 1 || (same && shows(was))) return;       // it had never been read here, or it was this same page
         way = was; away = true; turns = 0; QString name = was.file == atFile ? QString() : chapterName(was.file, true);
-        Strip s; s.icon = iconOf(by); s.title = say::readOn(by); s.text = say::wereAt(name.isEmpty() ? say::thePage(was.page) : name); s.button = say::back(); s.quiet = true; s.press = [this]() { closeOver(); goBack(); }; notice(s, "place");
+        Strip s; s.icon = iconOf(by); s.title = say::readOn(by); s.text = say::wereAt(name.isEmpty() ? say::thePage(was.page) : name); s.button = say::back(); s.quiet = s.goes = true; s.press = [this]() { closeOver(); goBack(); }; notice(s, "place");
     };
     later(this, wait, [this, its]() { if (trip == its) arrived(); });       // the same page tells nothing
 }
@@ -235,7 +235,7 @@ bool App::goOn() {
     // He is reading here: it is only offered.
     QSharedPointer<Words> t = Words::readNow(Words::fileOf(bookId), QStringList(contents.files[file])); int first = t->at(0, to.n, 1, 0), pages = N.pagesOf ? qMax(1, N.pagesOf(book, qMax(0, contents.words.value(file)))) : 1, all = qMax(1, t->files[0].words);
     to.page = qBound(1, 1 + int(qint64(first < 0 ? 0 : t->wordsBefore(0, first)) * pages / all), pages); QString name = chapterName(file, false); offered = at; nickel::log("place of %s: offered", qPrintable(by));
-    Strip s; s.icon = iconOf(by); s.title = say::readOn(by); s.text = name.isEmpty() ? say::page(to.page) : say::pageOf(name, to.page); s.button = say::go(); s.least = 100;
+    Strip s; s.icon = iconOf(by); s.title = say::readOn(by); s.text = name.isEmpty() ? say::page(to.page) : say::pageOf(name, to.page); s.button = say::go(); s.least = 100; s.goes = true;
     s.press = [this, to]() { closeOver(); remember(); go(to); }; notice(s, "place"); return false;
 }
 

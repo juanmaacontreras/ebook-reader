@@ -11,6 +11,7 @@ python kobo/lab/kobo.py new a           # a Kobo with two books, on its shelf in
 python kobo/lab/kobo.py do a out.png = "tap 408 280" +6 = "tap 1000 800" +1 =       # three pictures side by side
 python kobo/lab/kobo.py log a           # what the add-on said, and what it asked Atril for
 python kobo/lab/kobo.py stop a
+python kobo/lab/kobo.py eink a out.png "open: tap 150 285; +3" "page: tap 1000 800; +1"       # how many times each act makes the e-ink blink
 python kobo/lab/kobo.py tests           # the C++ tests, on the Kobo's own Qt
 python kobo/lab/nickel.py find WORDS    # inside Kobo's program: its functions, what each calls (`calls`), who calls it (`who`)
 python kobo/lab/window.py               # the same in a window, for the user to try it with the mouse (PySide6)
@@ -55,7 +56,7 @@ cd client && ATRIL_JOB=$PWD/../job.json node node_modules/vitest/vitest.mjs run 
 
 ## What it can't tell
 
-E-ink (ghosts, flashes), the battery, the real speed (it is a faster processor), the light and the cable's storage.
+E-ink (its ghosts), the battery, the real speed (it is a faster processor), the light and the cable's storage.
 
 ## Whose is what
 

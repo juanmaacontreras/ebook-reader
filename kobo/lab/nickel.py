@@ -51,7 +51,7 @@ def place(address): return next((address - a + o for a, o, n in parts.values() i
 def text(address):
     o = place(address)
     if o is None: return None
-    s = data[o:data.index(b'\0', o)]
+    s = data[o:data.find(b'\0', o)]
     return s.decode() if len(s) > 1 and all(32 <= c < 127 or c in (9, 10, 13) for c in s) else None
 
 

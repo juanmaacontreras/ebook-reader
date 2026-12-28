@@ -58,6 +58,8 @@ typedef Room<128> Prefs;     // ReadingSettings, PowerSettings, ApplicationSetti
     X(int, tocIndex, (QWidget *), "_ZN11ReadingView8tocIndexEv") \
     X(int, fileIndex, (QWidget *), "_ZN11ReadingView12chapterIndexEv") \
     X(void, here, (void *ret, QWidget *), "_ZN11ReadingView26bookmarkForCurrentLocationEv") \
+    X(void, blinkNow, (QWidget *), "_ZN11ReadingView15forceFullUpdateEv") \
+    X(void, blinkLater, (QWidget *), "_ZN11ReadingView19fullUpdateIncrementEv") \
     X(void, goToMark, (QWidget *, const void *mark), "_ZN11ReadingView12goToBookmarkERK8Bookmark") \
     X(void, showFound, (QWidget *, const void *mark), "_ZN11ReadingView21highlightSearchResultERK8Bookmark") \
     X(void, hideFound, (QObject *reader), "_ZN10WebkitView24unhighlightSearchResultsEv") \

@@ -22,7 +22,7 @@ void later(QObject *owner, int ms, const Act &act) {
     QObject::connect(t, &QTimer::timeout, [t, act]() { t->deleteLater(); act(); }); t->start(ms);
 }
 
-App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new Panel(window)), top(new Panel(window)), lid(new Panel(window)), book(0), where(SHELF), keyed(false), searched(false), syncing(false), syncFailed(false), turns(0), letters(0), hit(0), resultsPage(1), allBook(false), rest(Awake), zoom(1), lamp(0), ours(false), barOpen(false), following(false), refreshing(false), taking(false), stale(false), swallow(false), minute(0), talking(false), again(false), behind(false), tries(0), ready(false), touched(false), moved(false), away(false), atFile(0), atPage(0), trip(0), keeping(false), keepMore(false), keptHere(false), marksDue(false), rounds(0) {
+App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new Panel(window)), top(new Panel(window)), lid(new Panel(window)), book(0), where(SHELF), keyed(false), searched(false), syncing(false), syncFailed(false), turns(0), letters(0), hit(0), resultsPage(1), allBook(false), rest(Awake), zoom(1), lamp(0), ours(false), barOpen(false), following(false), refreshing(false), taking(false), stale(false), swallow(false), minute(0), lines(0), talking(false), again(false), behind(false), tries(0), ready(false), touched(false), moved(false), away(false), atFile(0), atPage(0), trip(0), keeping(false), keepMore(false), keptHere(false), marksDue(false), rounds(0) {
     it = this; if (!loadFonts()) nickel::log("the letters didn't load");
     Panel::page = [this]() { return pageImage(); };
     home.cover = library::cover; home.go = [this](int p) { home.page = p; drawShelf(); };
@@ -43,6 +43,11 @@ void App::attach() {
         viewChanged(); return;
     }
     later(this, 200, [this]() { attach(); });
+}
+
+// Under a whole screen of ours Nickel goes on drawing its own, and the e-ink blinks for what nobody sees: there it stops.
+void App::under(bool draws) {
+    foreach (QObject *o, parent()->children()) if (o->isWidgetType() && (nickel::is(o, "StatusBarView") || o->findChild<QStackedWidget *>())) static_cast<QWidget *>(o)->setUpdatesEnabled(draws);
 }
 
 // Nickel paints its window on an image: while nothing of ours is over the page, the page is there, ready to take.
@@ -155,18 +160,19 @@ bool App::eventFilter(QObject *o, QEvent *e) {
     // before asking here, so the gesture is stopped too, until that finger leaves.
     bool sheet = over->isVisible();
     switch (e->type()) {
-    case QEvent::Hide: if (o == asking) { asking = 0; later(this, 0, [this]() { if (!asking) closeOver(); }); } break;     // Kobo took its question back
-    case QEvent::Show: if (o->isWidgetType() && o->parent() == parent() && o != base && o != over && o != top && o != lid) asks(static_cast<QWidget *>(o)); break;
+    case QEvent::Hide: if (o == base) under(true); if (o == asking) { asking = 0; later(this, 0, [this]() { if (!asking) closeOver(); }); } break;     // Kobo took its question back
+    case QEvent::Show: if (o == base) under(rest != Awake); if (o->isWidgetType() && o->parent() == parent() && o != base && o != over && o != top && o != lid) asks(static_cast<QWidget *>(o)); break;
     case QEvent::TouchBegin: case QEvent::MouseButtonPress: case QEvent::TouchUpdate: case QEvent::TouchEnd: case QEvent::MouseMove: case QEvent::MouseButtonRelease: {
         bool begins = e->type() == QEvent::TouchBegin || e->type() == QEvent::MouseButtonPress;
-        if (begins && !sheet) swallow = false;
+        if (begins && (!sheet || over->lets)) swallow = false;
         if (!sheet && !swallow) break;
         QWidget *w = qobject_cast<QWidget *>(o); if (!w || w == over || w == top || w == lid) break;
         if (nickel::is(w, "SelectionHandle")) { if (begins) later(this, 0, [this]() { closeOver(); }); break; }      // a word grows into a phrase
+        if (over->lets) { if (begins) later(this, 0, [this]() { closeOver(); }); break; }
         if (begins && !swallow) { swallow = true; later(this, 0, [this]() { if (over->outside) { Act f = over->outside; f(); } else closeOver(); }); }
         e->accept(); return true;
     }
-    case QEvent::Gesture: case QEvent::GestureOverride: if (sheet || swallow) return true; break;
+    case QEvent::Gesture: case QEvent::GestureOverride: if ((sheet && !over->lets) || swallow) return true; break;
     case QEvent::Paint: {                                  // the page changed under a sheet: so do the lines its edge cuts
         if (!sheet || taking || stale || !book || !o->isWidgetType() || !book->isAncestorOf(static_cast<QWidget *>(o))) break;
         stale = true; later(this, 250, [this]() { stale = false; page = QImage(); if (over->isVisible()) { over->redraw(); if (top->isVisible()) top->redraw(); } });

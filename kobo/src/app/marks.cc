@@ -45,7 +45,7 @@ void App::chosen(QObject *selection) {
 void App::choiceOver(bool gone) {
     closeOver();
     if (choice && !gone && N.redrawMark) N.redrawMark(choice);          // Kobo takes a mark off the page while it is chosen
-    if (choice && N.choiceOver) N.choiceOver(choice);
+    if (choice && N.choiceOver) { N.choiceOver(choice); calm(); }        // it would blink, sometimes
     choice = 0; if (marksDue) showMarks();
 }
 
