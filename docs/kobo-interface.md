@@ -26,6 +26,10 @@ design sheets' numbers, which the code comments use.
 Small things left: `chosen…` log lines in `marks.cc`; the dictionary's "convenir", sense 3, shows its example glued;
 `say::noDictionary()` unused; the reading pace is a constant (`App::minutes`) until Atril's arrives.
 
+Checked on 2026-12-28 in the simulated Kobo: killed in its first seconds, the next start leaves the add-on out (NickelHook
+keeps the file as `libatril.so.failsafe`). That start also asks for the language, with and without the add-on: find out why
+before the first install.
+
 ## Rules
 
 - Kobo's database is only read (`library::ask`). States and highlights change through Nickel's own functions.
