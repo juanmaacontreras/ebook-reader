@@ -30,7 +30,7 @@ from playwright.sync_api import sync_playwright
 from e2e_common import ANON, EPUB, KOBO_UA, URL, check, finish, http, lit, sign_in, sql, temp_account
 
 
-RELEASE = "https://github.com/juanmaacontreras/ebook-reader/releases/latest/download"
+RELEASE = "https://github.com/juanmaacontreras/ebook-reader/releases/download/kobo"
 
 
 def main() -> None:

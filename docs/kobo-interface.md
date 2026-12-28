@@ -116,9 +116,9 @@ Version 1 sent `book`, `here`, `seen` and got one `place`; without `places` in t
 - **Summary**: the function adds up the sessions through the view `reading_hours`; `client/tests/kobo-summary.test.ts` checks that every
   number is the app's. `src/atril/count.h` adds what this Kobo read since (`known` = the minutes it had already told), so it is
   right offline and on another day. The book's pace counts timed pages only: it may be missing until 10 minutes were read with this interface.
-- **Versions**: each release carries `KoboRoot.tgz` and `kobo.json` (number, words, size, sha256). The add-on asks through the
-  function, checks the file whole, leaves it as `.kobo/KoboRoot.tgz` and restarts: Kobo installs it. CI fails on `main` if
-  `kobo/` changed without a new number. What is new, in 28 letters at most: that is what fits in its line (tested).
+- **Versions**: the release `kobo` always has the last `KoboRoot.tgz` and its `kobo.json` (number, words, size, sha256). The add-on asks through the
+  function, checks the file whole, leaves it as `.kobo/KoboRoot.tgz` and restarts: Kobo installs it. CI fails if
+  the interface changed without a new number. What is new, in 28 letters at most: that is what fits in its line (tested).
 
 What it remembers, in `atril.json`: `places` (not told yet), `left` (the last page shown of each book), `elsewhere` (where it goes on),
 `seen`, `since`, `known`; `states` (chosen here, not told yet); `sent` (marks, by 8 letters), `theirs` (those of the other devices, by book), `gone`, `read`; `pace`, `summary`, `words…`, `library`, `update…`, `theme…`.
