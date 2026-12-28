@@ -86,6 +86,7 @@ in the settings and on opening the summary. One at a time; without news, not twi
 | `read`: words and seconds of the pages he timed | `pace`: his words per minute, by language |
 | `words`: once a day | the words kept on every device, for 22 |
 | `zone`: the clock, when the summary is wanted (on its screen, or once an hour) | `summary` |
+| `states`: "Por leer", "Leyendo" or "Terminado" chosen by hand here, and when; `since.states` | `states`: the books whose state changed elsewhere |
 | `version` | `library`: changes when Kobo's sync has something to bring; `update`: a newer version |
 | | `done`: ids (for places, the book's) that need not be sent again, also of what isn't Atril's |
 
@@ -96,7 +97,13 @@ Version 1 sent `book`, `here`, `seen` and got one `place`; without `places` in t
   that is what "Volver" is. Kobo's own reports go on (`docs/kobo.md`) and often say the same a moment before.
   - It goes there by itself only while nothing was read since the book was opened or the Kobo woke; else one line offers it,
     once. The shelf stays over the book until its page is ready, 1 s more if the answer is on its way.
-  - A finished book opened for a look (`LOOK`, 10 pages) stays finished and its place isn't told; a place never moves it.
+- **State**: a finished book stays finished wherever it is opened or left, and where it was left isn't kept: Kobo's program keeps no
+  place of a book in that state, and `updateReadingStatus()`, which would take it for one being read, is stopped (`readStatus` in
+  `main.cc`). Only by hand it changes: held on the shelf, at the end of the book, or in Atril. The last one chosen is every device's.
+  Kobo's own reports can't do it alone: the server can't tell a choice from the echo of what Atril had said (`statusChange`), and
+  Kobo doesn't take "being read" from a server for a book it has finished (`heardStates` does it).
+  Kobo would ask "finished?" of any book closed past its 90 %, while its view is already gone: it is stopped (`askFinished`), and
+  `App::ended` asks instead: once when there are no more pages, once if it is closed past the 97 % before that.
 - **Marks up** carry both ends as paths of the chapter, plus where their sentences begin: if both sides count letters alike the
   highlight is exact, else it is the whole sentences. One word goes blue, a phrase green. Rows are only added: what was changed
   or deleted in Atril since stays so. The first time, every highlight already made on the Kobo in Atril's books goes up.
@@ -114,7 +121,7 @@ Version 1 sent `book`, `here`, `seen` and got one `place`; without `places` in t
   `kobo/` changed without a new number. What is new, in 28 letters at most: that is what fits in its line (tested).
 
 What it remembers, in `atril.json`: `places` (not told yet), `left` (the last page shown of each book), `elsewhere` (where it goes on),
-`seen`, `since`, `known`; `sent` (marks, by 8 letters), `gone`, `read`; `pace`, `summary`, `words…`, `library`, `update…`, `theme…`.
+`seen`, `since`, `known`; `states` (chosen here, not told yet); `sent` (marks, by 8 letters), `theirs` (those of the other devices, by book), `gone`, `read`; `pace`, `summary`, `words…`, `library`, `update…`, `theme…`.
 
 ## Nickel, as learnt (4.46.23852)
 
@@ -136,8 +143,10 @@ What it remembers, in `atril.json`: `places` (not told yet), `left` (the last pa
   at letter 0 of the next piece: `Words::settle` says both ends by a letter that is in the mark. To take a mark off the page:
   `SelectionController::refreshBookmark()` before `clearSelection()`. Ours are written with every column as Kobo's (colour 4, the
   grey of a screen without colours: `getBookmarkColor()` says 0 until something was chosen).
-- **Kobo's cloud**: Nickel sends the highlights that are on the Kobo to `readingservices.kobo.com`, under his Kobo account, also the
-  ones written by us. What that cloud changes is not told to Atril. Not wanted? The function could answer for that service.
+- **Kobo's cloud**: at each sync Nickel sends the highlights it hasn't sent to `readingservices.kobo.com`, under his Kobo account, asks
+  which books changed there, and takes off the Kobo every one of those books that isn't in that cloud. So the ones we write stay
+  out of both (`marksToSend`, `dropOtherMarks` in `main.cc`; `theirs` says which): never sent, never taken away. Those made on the
+  Kobo go on as always. Without our interface Nickel would send them all. What that cloud changes is not told to Atril.
 - **Letters**: a book whose letters were never touched has no row in `content_settings`; it takes the last ones used
   (`ReadingSettings::getLastReadingAlignment()`). An empty alignment is the book's own.
 - **Qt 5.2.1**: a `QElapsedTimer` begins with whatever was in memory and may say that it is running: use `Stopwatch` (`panel.h`).

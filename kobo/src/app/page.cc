@@ -62,14 +62,22 @@ void App::drawPicture(bool fast) {
 
 // --- the end ---------------------------------------------------------------------------------------------------------------
 
-void App::ended() {
-    if (!book) return;
-    bool finished = false; foreach (const Book &b, books) if (b.id == bookId) finished = b.state == Finished;
-    QStringList asked = store::get("askedEnd").toStringList(); if (finished || asked.contains(bookId)) return;
-    store::set("askedEnd", (QStringList() << bookId) + asked.mid(0, 49)); closeOver();       // once for each book
-    over->show(Panel::Screen(), [this](Canvas &c) {
-        Ask a; a.question = say::finished(); a.no = say::notYet(); a.yes = say::yesFinished(); a.icon = "check"; a.onNo = [this]() { closeOver(); };
-        a.onYes = [this]() { QString id = bookId; closeOver(); N.closeBook(); later(this, 600, [this, id]() { nickel::setState(id, Finished); showShelf(false); }); };
-        return ask(c, a);
+static const int NEAR_END = 97;                            // of a hundred: what is left from here on is mostly notes and credits
+
+// Whether it is finished is asked once when there are no more pages, and once if it is closed near its end before that.
+void App::ended(bool closing) {
+    if (!book || (closing && 100 * N.page(book) < NEAR_END * N.pages(book))) return;
+    QString id = bookId, mark = closing ? id + " closed" : id; QStringList asked = store::get("askedEnd").toStringList();
+    if (library::finished(id) || asked.contains(id) || asked.contains(mark)) return;
+    store::set("askedEnd", (QStringList() << mark) + asked.mid(0, 49)); closeOver();
+    Ask a; a.question = say::finished(); a.no = say::notYet(); a.yes = say::yesFinished(); a.icon = "check";
+    if (!closing) {
+        a.onNo = [this]() { closeOver(); }; a.onYes = [this, id]() { closeOver(); N.closeBook(); later(this, 600, [this, id]() { chose(id, Finished); showShelf(false); }); };
+        over->show(Panel::Screen(), [a](Canvas &c) { return ask(c, a); }); return;
+    }
+    a.onNo = [this]() { drawShelf(); }; a.onYes = [this, id]() { chose(id, Finished); readBooks(); drawShelf(); };
+    later(this, 900, [this, a]() {                         // over the shelf, once it is there
+        if (!ours || where != SHELF || rest != Awake || base->outside) return;
+        closeOver(); base->outside = a.onNo; base->show([this](Canvas &c) { ui::home(c, home); }, [a](Canvas &c) { return ask(c, a); });
     });
 }

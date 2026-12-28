@@ -19,6 +19,8 @@ QImage cover(const ui::Book &b, int width, int height);    // in the design's un
 void forgetCovers();
 QImage toPanel(const QImage &from);                         // in the sixteen greys of the panel
 
+bool finished(const QString &book);                        // now, whoever said so
+
 // The index of a book. `place` is the text file it begins in; words, what it holds until the next entry (-1: not counted).
 struct Entry { QString title, place; int depth, words, before; };  // before: words of the book up to here
 struct Contents { QVector<Entry> entries; QStringList files; QVector<int> words; int total; QString language; Contents() : total(0) {} };

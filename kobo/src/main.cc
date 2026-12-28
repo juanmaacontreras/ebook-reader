@@ -9,6 +9,8 @@
 #include <unistd.h>
 #include "../NickelHook/NickelHook.h"
 #include "app/app.h"
+#include "app/library.h"
+#include "app/store.h"
 #include "nickel/nickel.h"
 #include "ui/strings.h"
 
@@ -42,7 +44,7 @@ static void wayBack(QWidget *more) {
 
 static int init() {
     if (!nickel::lookUp()) { nh_log("this version of Kobo's program isn't known: its own interface stays"); return 0; }
-    nickel::noteDeaths("/mnt/onboard/.adds/atril/crash");
+    nickel::noteDeaths("/mnt/onboard/.adds/atril/crash"); nickel::brought(store::get("theirs").toMap());
     if (access(STOCK, F_OK) && trusted()) qApp->installEventFilter(new Waiter);
     return 0;
 }
@@ -62,6 +64,8 @@ HOOK(void, navigateToURL, (QWidget *view, const QUrl &to)) { if (App::it) App::i
 HOOK(void, startSelection, (QObject *selection, const void *gesture)) { if (!App::it || !nickel::N.fingerAt || !App::it->pictureHeld(nickel::N.fingerAt(gesture))) real_startSelection(selection, gesture); }
 HOOK(void, zoomImageAtPoint, (QObject *reader, const QPoint &at)) { if (!App::it || !App::it->pictureHeld(at)) real_zoomImageAtPoint(reader, at); }
 HOOK(void, showEndOfBookView, (QWidget *view)) { if (App::it) App::it->ended(); else real_showEndOfBookView(view); }
+// A book past its 90 % was closed: Kobo would ask whether it is finished. Ours does.
+HOOK(bool, askFinished, (const void *volume)) { if (!App::it) return real_askFinished(volume); App::it->ended(true); return false; }
 // Two fingers on the page don't change the letters: "Letra" does.
 HOOK(void, processPinch, (QWidget *view, void *gesture)) { if (!App::it) real_processPinch(view, gesture); }
 // The Kobo goes to sleep, off or runs out of battery: our screen goes over the one it shows for that.
@@ -80,6 +84,12 @@ HOOK(QWidget *, showNewReadBookmarkDialog, ()) { QWidget *d = real_showNewReadBo
 HOOK(void, toast, (QObject *window, const QString &title, const QString &text, int ms)) { if (App::it) nickel::log("Kobo says: %s. %s", qPrintable(title), qPrintable(text)); else real_toast(window, title, text, ms); }
 HOOK(void, maybeRemindWifi, (const void *since)) { if (!App::it) real_maybeRemindWifi(since); }
 HOOK(void, addUpgradeCheck, (QObject *client, bool a, int b)) { if (!App::it) real_addUpgradeCheck(client, a, b); }
+// Kobo's own cloud of marks asks which ones to send, and which to take off. Also while its interface is on (nickel.h, `brought`).
+HOOK(void, marksToSend, (void *marks, const void *device, const QString &book)) { real_marksToSend(marks, device, book); nickel::leaveOut(marks); }
+HOOK(void, dropOtherMarks, (const QString &book, const void *marks, const void *device)) { nickel::WithBrought all(marks, book); real_dropOtherMarks(book, all.at(), device); }
+// Kobo takes a finished book for one being read as soon as it is opened, and from then on it keeps its place. It stays finished, wherever it
+// is left: that changes only by hand, held on the shelf or in Atril, and neither comes through here.
+HOOK(bool, readStatus, (QObject *volumes, const QString &book, int state, const void *device)) { return (App::it && state == ui::Reading && library::finished(book)) || real_readStatus(volumes, book, state, device); }
 HOOK(void, moreView, (QWidget *view, QWidget *parent)) { real_moreView(view, parent); if (!App::it) wayBack(view); }
 
 #define TAKE(name, symbol) { symbol, "atril_" #name, "libnickel.so.1.0.0", (void **)&real_##name, #name, true }
@@ -94,6 +104,7 @@ static struct nh_hook hooks[] = {
     TAKE(startSelection, "_ZN19SelectionController14startSelectionEP10TapGesture"),
     TAKE(zoomImageAtPoint, "_ZN15KepubBookReader16zoomImageAtPointERK6QPoint"),
     TAKE(showEndOfBookView, "_ZN11ReadingView17showEndOfBookViewEv"),
+    TAKE(askFinished, "_ZN31FinishedReadingDialogController9maybeShowERK6Volume"),
     TAKE(processPinch, "_ZN11ReadingView12processPinchEP12PinchGesture"),
     TAKE(showSleepView, "_ZN22N3PowerWorkflowManager13showSleepViewEv"),
     TAKE(showPowerOffView, "_ZN22N3PowerWorkflowManager16showPowerOffViewEv"),
@@ -106,6 +117,9 @@ static struct nh_hook hooks[] = {
     TAKE(toast, "_ZN20MainWindowController5toastERK7QStringS2_i"),
     TAKE(maybeRemindWifi, "_ZN18WifiReminderDialog9maybeShowERK9QDateTime"),
     TAKE(addUpgradeCheck, "_ZN10SyncClient15addUpgradeCheckEbi"),
+    TAKE(marksToSend, "_ZN15BookmarkManager29retrieveAnnotationSyncUpdatesERK6DeviceRK7QString"),
+    TAKE(dropOtherMarks, "_ZN15BookmarkManager21removeStaleByVolumeIdERK7QStringRK7QVectorI8BookmarkERK6Device"),
+    TAKE(readStatus, "_ZN13VolumeManager19updateReadingStatusERK7QString13ReadingStatusRK6Device"),
     TAKE(moreView, "_ZN8MoreViewC1EP7QWidget"),
     { 0, 0, 0, 0, 0, false }
 };

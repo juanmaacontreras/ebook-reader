@@ -29,12 +29,12 @@
 
 import {
   colorOf, CONTRACT, counts, elsewhere, fractionOf, highlightFrom, lastMonday, type Left, markFor, PACE_DAYS, type Package, paceOf, readPackage, readTalk, type Since,
-  type Summary, summaryOf, wordsKept,
+  type Summary, summaryOf, wordsKept, type Stated,
 } from './addon.ts'
 import {
   type AtrilBook, type AtrilPosition, deviceTime, entitlement, type KepubMap, type KoboState, type Manifest,
   metadata, offerNewer, placeForKobo, placeFromKobo, readCursor, readingState, removedEntitlement, replacedOnDevice, samePlace, seriesNumbers, START, startOf, statusChange,
-  type SyncCursor, takesPlace, tell, toldAfter, wordsBetween, writeCursor,
+  type SyncCursor, takesPlace, tell, toldAfter, wordsBetween, writeCursor, type BookStatus,
 } from './logic.ts'
 
 const URL_BASE = Deno.env.get('SUPABASE_URL')!
@@ -244,6 +244,11 @@ async function positionsOf(dev: Device, ids: string[]): Promise<Map<string, Atri
 function json(body: unknown, status = 200, extra: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...extra } })
 }
+
+// When it was finished. Put back within a day it was a slip, or only a look (Kobo's own interface takes a finished book for one being
+// read as soon as a page of it is turned): the date stays.
+const finishedAt = (was: { finished_at: string | null; updated_at: string }, status: BookStatus, when: Date) =>
+  status === 'to_read' ? null : status === 'finished' && !(was.finished_at && when.getTime() - Date.parse(was.updated_at) < 864e5) ? when.toISOString() : was.finished_at
 
 // Work to finish after answering: at once where Supabase can wait for it, else before.
 function behind(work: Promise<unknown>): Promise<unknown> | void {
@@ -485,15 +490,10 @@ async function putState(req: Request, dev: Device, asked: string): Promise<Route
   // decision 2026-11-02); not over reading done on another device after it.
   const newerElsewhere = !!current && current.device !== dev.tag && Date.parse(current.updated_at) > decided.getTime()
   const applies = !!status && decided.toISOString() > book.updated_at && !(status === 'to_read' && newerElsewhere)
-  // The Kobo takes a finished book as being read as soon as a page of it is turned: put back within a day, it was only a look.
-  const looked = !!book.finished_at && decided.getTime() - Date.parse(book.updated_at) < 864e5
   if (status && applies) {
     writes.push(rest(`books?id=eq.${id}&user_id=eq.${dev.user_id}`, {
       method: 'PATCH',
-      body: JSON.stringify({
-        status, updated_at: decided.toISOString(),
-        finished_at: status === 'finished' && !looked ? decided.toISOString() : status === 'to_read' ? null : book.finished_at,
-      }),
+      body: JSON.stringify({ status, updated_at: decided.toISOString(), finished_at: finishedAt(book, status, decided) }),
     }))
     notes.push(`status ${status}`)
   } else if (status) notes.push(`status ${status}: older, kept`)
@@ -660,6 +660,30 @@ async function takePlaces(dev: Device, places: Left[], ours: Map<string, string>
   return { done, taken, refused, notes }
 }
 
+// The states chosen by hand on the Kobo. The last thing said about a book wins, wherever it was said; "Por leer" starts it over.
+// The Kobo's own report says them too, but it can't always be told there from a state that Atril gave it (`statusChange`).
+type Row = { id: string; sha256: string | null; status: BookStatus; finished_at: string | null; updated_at: string }
+async function takeStates(dev: Device, states: Stated[], ours: Map<string, string>, have: Map<string, Row>): Promise<{ done: string[]; taken: Set<string>; notes: string[] }> {
+  const done: string[] = [], taken = new Set<string>(), notes: string[] = []
+  await Promise.all(states.map(async ({ book, state, when }) => {
+    const id = ours.get(book), was = id ? have.get(id) : undefined, body = was && state === 'to_read' ? await manifest(dev.user_id, was.id) : null
+    if (was && state === 'to_read' && !body) return                       // can't be read now: next time
+    done.push(`${book}:state`)
+    if (!was) return
+    const kept = Date.parse(was.updated_at) < Date.parse(when) && await rest<Rows>(`books?id=eq.${was.id}&user_id=eq.${dev.user_id}&updated_at=lt.${q(when)}&select=id`, {
+      method: 'PATCH', prefer: 'return=representation', body: JSON.stringify({ status: state, updated_at: when, finished_at: finishedAt(was, state, new Date(when)) }),
+    })
+    if (!kept || !kept.length) { notes.push(`${state}: older than ${was.status}`); return }
+    taken.add(was.id); notes.push(`status ${state}`)
+    const start = body && startOf(body)
+    if (start) await rest('positions?on_conflict=book_id', {
+      method: 'POST', prefer: 'resolution=merge-duplicates',
+      body: JSON.stringify({ book_id: was.id, user_id: dev.user_id, ...start, fraction: 0, device: dev.tag, updated_at: when, base: null }),
+    })
+  }))
+  return { done, taken, notes }
+}
+
 // Up to where something was told: a little before now, since a write that began earlier may still show up with its time.
 const upTo = (last: string | null | undefined) => { const now = new Date(Date.now() - 10_000).toISOString(); return last && Date.parse(last) < Date.parse(now) ? last : now }
 
@@ -686,14 +710,16 @@ async function talk(req: Request, dev: Device): Promise<Routed> {
   if (!said) return { res: json({ error: 'not understood' }, 400), note: 'not understood' }
   // The books by the ids this device knows them by (`kid`): ours, and only the ones of this user.
   const left = said.places ?? []
-  const named = [...new Set([said.book, ...said.marks.map(m => m.book), ...said.read.map(r => r.book), ...left.map(p => p.book), ...said.fresh].filter((id): id is string => !!id))]
+  const named = [...new Set([said.book, ...said.marks.map(m => m.book), ...said.read.map(r => r.book), ...left.map(p => p.book), ...said.states.map(s => s.book), ...said.fresh].filter((id): id is string => !!id))]
   const ours = new Map((await Promise.all(named.map(async id => [id, await bookId(dev, id)] as const))).filter((x): x is [string, string] => !!x[1]))
   const ids = [...new Set(ours.values())].filter(id => UUID.test(id)), open = said.book ? ours.get(said.book) ?? null : null
-  const [books, places, moved, map, pace, kept, sum, news] = await Promise.all([
-    ids.length ? rest<{ id: string; sha256: string | null }[]>(`books?select=id,sha256&user_id=eq.${dev.user_id}&kepub_path=not.is.null&id=in.(${ids.join(',')})`) : [],
+  const [books, places, moved, turned, map, pace, kept, sum, news] = await Promise.all([
+    ids.length ? rest<Row[]>(`books?select=id,sha256,status,finished_at,updated_at&user_id=eq.${dev.user_id}&kepub_path=not.is.null&id=in.(${ids.join(',')})`) : [],
     positionsOf(dev, [...new Set([open, ...left.map(p => ours.get(p.book))])].filter((id): id is string => !!id && UUID.test(id))),
     // The places read on other devices since the last time it asked.
     said.places ? rest<(AtrilPosition & { book_id: string; synced_at: string })[]>(`positions?select=book_id,section,sentence,fraction,device,updated_at,synced_at&user_id=eq.${dev.user_id}&device=neq.${q(dev.tag)}${said.since.places ? `&synced_at=gt.${q(said.since.places)}` : ''}&order=synced_at.desc&limit=30`) : [],
+    // The books that changed since then: their state may be another one.
+    said.since.states ? rest<{ id: string; status: BookStatus; synced_at: string }[]>(`books?select=id,status,synced_at&user_id=eq.${dev.user_id}&kepub_path=not.is.null&synced_at=gt.${q(said.since.states)}&order=synced_at.desc`) : [],
     open ? kepubMap(dev.user_id, open) : null,
     paces(dev),
     said.words ? words(dev) : undefined,
@@ -704,7 +730,7 @@ async function talk(req: Request, dev: Device): Promise<Routed> {
   const have = new Map(books.map(b => [b.id, b])), notes: string[] = [], done: string[] = [], writes: Promise<unknown>[] = []
   const stale = new Set(books.filter(b => replaced(b)).map(b => b.id))
   for (const [name, id] of ours) if (!have.has(id)) ours.delete(name)       // none of Atril's, or not this user's
-  const taking = takePlaces(dev, left, ours, places)
+  const taking = Promise.all([takePlaces(dev, left, ours, places), takeStates(dev, said.states, ours, have)])
 
   // Marks: new rows only. One already there (sent before, or changed or deleted in Atril since) stays as it is, and so does
   // the same one made on another device: two rows for one place would show it twice.
@@ -752,8 +778,8 @@ async function talk(req: Request, dev: Device): Promise<Routed> {
   })
   if (timed.length) writes.push(rest('reading_sessions?on_conflict=id', { method: 'POST', prefer: 'resolution=ignore-duplicates', body: JSON.stringify(timed) }))
   // What it says first, what it is told after: a mark it took away doesn't come back.
-  const [took] = await Promise.all([taking, ...writes])
-  done.push(...took.done); notes.push(...took.notes)
+  const [[took, chosen]] = await Promise.all([taking, ...writes])
+  done.push(...took.done, ...chosen.done); notes.push(...took.notes, ...chosen.notes)
 
   // Told by the names it knows them by, and only of books that it has.
   // A book that can't be read now is told about the next time: nothing of it is noted as told.
@@ -762,7 +788,9 @@ async function talk(req: Request, dev: Device): Promise<Routed> {
   const marks = said.places ? await marksFrom(dev, said.since.marks, said.fresh.map(name => ours.get(name)).filter((id): id is string => !!id)) : null
   const held = await positionsOf(dev, took.refused)                     // as it is now, not as it was before asking
   const now = [...held.values(), ...moved.filter(p => !held.has(p.book_id) && !took.taken.has(p.book_id))].filter(p => p.device !== dev.tag)
-  const names = marks && await idsWith(dev, [...now, ...marks.rows].map(r => r.book_id)), kids = new Map([...names?.byKid ?? []].map(([kid, id]) => [id, kid]))
+  // One that Atril didn't take is told as it is there, and so is one that changed on another device.
+  const states = [...turned, ...said.states.flatMap(s => have.get(ours.get(s.book) ?? '') ?? [])].filter((b, i, all) => !chosen.taken.has(b.id) && all.findIndex(o => o.id === b.id) === i).map(b => ({ book_id: b.id, state: b.status }))
+  const names = marks && await idsWith(dev, [...now, ...marks.rows, ...states].map(r => r.book_id)), kids = new Map([...names?.byKid ?? []].map(([kid, id]) => [id, kid]))
   const its = <T extends { book_id: string }>(rows: T[]) => rows.filter(r => names?.own.has(r.book_id)).map(r => [r, kids.get(r.book_id) ?? r.book_id] as const)
   const [toldPlaces, toldMarks] = await Promise.all([
     Promise.all(its(now).map(async ([p, book]) => {
@@ -791,8 +819,8 @@ async function talk(req: Request, dev: Device): Promise<Routed> {
     res: json({
       atril: CONTRACT, done, ...(said.places ? {} : { place: there && { ...there, by } }), pace, ...(kept ? { words: kept } : {}), ...(sum ? { summary: sum } : {}), library: news.join('|'), update,
       ...(marks ? {
-        places: toldPlaces, marks: toldMarks, known: said.fresh.filter(name => !ours.has(name) || (marks.known.includes(ours.get(name)!) && !unread.has(ours.get(name)!))), more: marks.more && !noMark,
-        since: { places: noPlace ? said.since.places : upTo(moved[0]?.synced_at ?? said.since.places), marks: noMark ? marks.before : marks.since },
+        places: toldPlaces, states: its(states).map(([s, book]) => ({ book, state: s.state })), marks: toldMarks, known: said.fresh.filter(name => !ours.has(name) || (marks.known.includes(ours.get(name)!) && !unread.has(ours.get(name)!))), more: marks.more && !noMark,
+        since: { places: noPlace ? said.since.places : upTo(moved[0]?.synced_at ?? said.since.places), marks: noMark ? marks.before : marks.since, states: upTo(turned[0]?.synced_at ?? said.since.states) },
       } : {}),
     }),
     note: `interface ${said.version}${notes.length ? `: ${notes.join('; ')}` : ''}`.slice(0, 1000),

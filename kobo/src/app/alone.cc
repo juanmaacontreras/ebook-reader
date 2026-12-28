@@ -129,6 +129,7 @@ void App::asks(QWidget *d) {
     d->setFixedSize(0, 0); QPointer<QWidget> dialog(d);        // it is there and it waits for its answer, but takes no room
     later(this, 0, [this, dialog]() {
         if (!dialog || !dialog->isVisible() || !N.yesOf || !N.noOf || dialog == resume) return;
+        if (rest == Awake && book && nickel::reading() != book) { later(this, 200, [this, dialog]() { if (dialog) asks(dialog); }); return; }       // a book is being closed: once the shelf is there
         Ask a; a.yes = plain(N.yesOf(dialog)); a.no = plain(N.noOf(dialog)); QStringList texts;
         foreach (QLabel *l, dialog->findChildren<QLabel *>()) { QString t = plain(l); if (l->isVisibleTo(dialog) && !t.isEmpty() && l != N.yesOf(dialog) && l != N.noOf(dialog)) texts << t; }
         a.question = texts.value(0); a.text = QStringList(texts.mid(1)).join(" "); bool single = a.yes.isEmpty() || a.no.isEmpty(), yes = !a.yes.isEmpty(), only = dialog == told;       // yes: which one a single button is

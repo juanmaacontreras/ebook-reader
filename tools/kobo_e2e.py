@@ -30,6 +30,9 @@ from playwright.sync_api import sync_playwright
 from e2e_common import ANON, EPUB, KOBO_UA, URL, check, finish, http, lit, sign_in, sql, temp_account
 
 
+RELEASE = "https://github.com/juanmaacontreras/ebook-reader/releases/latest/download"
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://localhost:5173")
@@ -297,6 +300,19 @@ def main() -> None:
         check(left == {one["id"]: False, two["id"]: True, off["id"]: False}, "a mark taken off the Kobo goes from Atril; one kept on two devices is there once")
         status, _, _ = http("POST", f"{base}/atril", {"atril": 9}, kobo)
         check(status == 400, "a contract it doesn't know is refused")
+        # The interface in the last release: the function looks for it once an hour, after answering.
+        status, _, last = http("GET", RELEASE + "/kobo.json")
+        if status == 200:
+            offer = {k: last[k] for k in ("n", "what", "size", "sha256")}
+            for _ in range(10):
+                update = talk()[2]["update"]
+                if update:
+                    break
+                time.sleep(2)
+            check(update == offer, f"version {offer['n']} of the interface is offered to version 1")
+            check(talk(version=offer["n"])[2]["update"] is None, "…and not to the one that has it")
+            status, _, package = http("GET", f"{base}/atril/package", headers=kobo, raw=True)
+            check(status == 200 and len(package) == offer["size"] and hashlib.sha256(package).hexdigest() == offer["sha256"], "…and its package comes whole through the function")
 
         print("kobo: every place and every highlight, both ways (its version 2)")
 
@@ -351,6 +367,14 @@ def main() -> None:
              "updated_at": datetime.now(timezone.utc).isoformat()}, user)  # "terminado" on the phone
         report("kobo.6.1", 10, "Reading", later(), fl["p"])
         check(st() == "finished", "\"terminado\" decided on the phone isn't undone by the Kobo reading on")
+        since = talk2()["since"]
+        r = talk2(since=since, states=[{"book": bid, "state": "reading", "when": ts(later())}])
+        check(st() == "reading" and r["done"] == [f"{bid}:state"] and r["states"] == [], "…but «Leyendo» chosen by hand on the Kobo's shelf is everyone's")
+        r = talk2(since=since, states=[{"book": bid, "state": "to_read", "when": ts(datetime.now(timezone.utc) - timedelta(hours=1))}])
+        check(st() == "reading" and r["states"] == [{"book": bid, "state": "reading"}], "one chosen before that and told later isn't, and the Kobo is told which one is")
+        http("PATCH", f"{URL}/rest/v1/books?id=eq.{bid}", {"status": "finished", "finished_at": datetime.now(timezone.utc).isoformat(), "updated_at": later().isoformat()}, user)
+        r = talk2(since=since)
+        check(r["states"] == [{"book": bid, "state": "finished"}], "\"terminado\" chosen on the phone is told to the Kobo's interface")
         print("kobo: the book is replaced in place (publish_book.py)")
         sync = f"{base}/v1/library/sync"
         has = sql(f"select has_sha, (select sha256 from books where id = {lit(bid)}) sha from kobo_books where book_id = {lit(bid)}")[0]

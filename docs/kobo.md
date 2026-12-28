@@ -50,7 +50,7 @@
   (`device_kind` 'ereader', words between the two places; the rows carry no
   speed, the app works it out from blocks of chained reports, see "Kobo blocks"
   in `docs/decisions.md`). Removing a book on the Kobo only hides it there (`kobo_books.removed`).
-  A finished book opened on the Kobo and put back as finished within a day keeps its `finished_at`. The device may send the same report twice at once (seen 1 ms apart, 2026-12-28): the session's id comes from what it says
+  A finished book taken up on the Kobo and put back as finished within a day keeps its `finished_at`. With our interface, a state chosen by hand comes in its own request too (`takeStates`). The device may send the same report twice at once (seen 1 ms apart, 2026-12-28): the session's id comes from what it says
   (`putState`), so its minutes count once.
 - **Security**: deployed with JWT verification off (the device can't send one;
   the user authorized it 2026-11-02). The token is the credential, only its

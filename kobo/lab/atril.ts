@@ -4,6 +4,7 @@
 //   HISTORY  1: weeks of reading and two finished books, for the summary                   PACKAGE  a folder with kobo.json and KoboRoot.tgz: a new version
 //   OLD      1: a function that doesn't know this interface
 // And from outside, /admin/…: what happens on the other devices (kobo.py, "place", "mark", "unmark", "book", "status", "word", "slow", "down").
+import { cloud, kept, touch } from './cloud.ts'
 import { Fake, serve } from '../../supabase/functions/kobo/fake.ts'
 const HERE = import.meta.dirname, LAB = Deno.env.get('ATRIL_LAB'), BASE = 'http://192.168.1.50:8123', TOKEN = 'token-de-prueba-0123456789', USER = 'user-1', DEVICE = 'abcdef01-0000-4000-8000-000000000000'
 // Always the same id for the same folder, as a UUID.
@@ -64,6 +65,7 @@ Deno.serve({ port: 8123, hostname: '0.0.0.0', onListen: () => console.log('liste
       fake.add('highlights', row); return Response.json(row)
     }
     if (what === 'unmark') { const h = fake.table('highlights').find(h => h.id === body.id)!; fake.tables.highlights = fake.table('highlights').filter(x => x !== h); fake.add('highlights', { ...h, deleted: true, updated_at: new Date().toISOString() }); return Response.json('ok') }
+    if (what === 'touch') { touch(IDS[body.book] ?? body.book); return Response.json(kept()) }
     if (what === 'slow') { slow = body.ms; return Response.json('ok') }
     if (what === 'down') { down = body.down; return Response.json('ok') }
     return new Response('?', { status: 404 })
@@ -92,7 +94,7 @@ const dns = Deno.listenDatagram({ port: 53, hostname: '0.0.0.0', transport: 'udp
 const b64 = (o: unknown) => btoa(JSON.stringify(o)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
 Deno.serve({ port: 80, hostname: '0.0.0.0', onListen: () => { } }, async req => { const u = new URL(req.url); console.log(new Date().toISOString().slice(11, 23), 'WEB', req.method, u.host + u.pathname + u.search.slice(0, 60))
   if (u.pathname.endsWith('/openid-configuration')) return Response.json({ issuer: 'http://oauth.kobo.com', authorization_endpoint: 'http://oauth.kobo.com/authorize', token_endpoint: 'http://oauth.kobo.com/token', userinfo_endpoint: 'http://oauth.kobo.com/me' })
-  if (u.host.startsWith('readingservices')) return new Response('', { status: 401 })
+  if (u.host.startsWith('readingservices')) return await cloud(req, u.pathname, (...w) => console.log('   ', ...w))
   if (u.pathname === '/authorize') { console.log('   ', u.search.slice(0, 500)); return new Response(null, { status: 302, headers: { location: (u.searchParams.get('redirect_uri') ?? 'kobo://x') + '?code=abc&state=' + (u.searchParams.get('state') ?? '') } }) }
   if (u.pathname === '/token') { console.log('   ', (await req.text()).slice(0, 400)); const now = Math.floor(Date.now() / 1000), jwt = `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ iss: 'http://oauth.kobo.com', aud: 'x', sub: '11111111-2222-4333-8444-555555555555', iat: now, nbf: now, exp: now + 36000 })}.x`; return Response.json({ access_token: jwt, id_token: jwt, refresh_token: 'r', token_type: 'Bearer', expires_in: 36000 }) }
   return u.pathname === '/generate_204' ? new Response(null, { status: 204 }) : new Response('<?xml version="1.0"?><buildinfo/>', { headers: { 'content-type': 'text/xml' } }) })

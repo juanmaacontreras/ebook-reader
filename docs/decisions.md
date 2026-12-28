@@ -465,6 +465,10 @@
   2. **The place goes at once** on closing the book or putting the Kobo to sleep, and the antenna goes off as soon as it was
      said. It may ask for the Wi-Fi for that alone: this changes point 2 of the entry above ("never turns the Wi-Fi on"). While he
      reads, still nothing.
-  3. **Highlights of the phone and the PC are on the Kobo's page**, and go from it when they are taken away there. Written by Kobo's
-     own code, so his Kobo account's cloud gets them too, like any highlight made on the Kobo (told to him).
-  4. A finished book opened for a look (10 pages) stays finished and moves nobody's place.
+  3. **Highlights of the phone and the PC are on the Kobo's page**, and go from it when they are taken away there. They don't go
+     to Kobo's own cloud, where the ones made on the Kobo always went.
+  4. **"Terminado" is only changed by hand**: "no se tiene que ir el terminado, no importa la página que ponga". Opened again, a finished
+     book stays finished, and where it was left isn't remembered. Holding it on the shelf changes it, for every device. On the
+     shelf the word goes under the cover instead of the bar (A, over B = a tick, C = a stamp on the cover).
+- **2026-12-28 — Small things, fast.** "A veces pido boludeces y tarda un montón." What he asks for, checked where it changed, and
+  published; what else is noticed is offered in one line. First here, then in his other projects.

@@ -22,7 +22,7 @@ void later(QObject *owner, int ms, const Act &act) {
     QObject::connect(t, &QTimer::timeout, [t, act]() { t->deleteLater(); act(); }); t->start(ms);
 }
 
-App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new Panel(window)), top(new Panel(window)), lid(new Panel(window)), book(0), where(SHELF), keyed(false), searched(false), syncing(false), syncFailed(false), turns(0), letters(0), hit(0), resultsPage(1), allBook(false), rest(Awake), zoom(1), lamp(0), ours(false), barOpen(false), following(false), refreshing(false), taking(false), stale(false), swallow(false), minute(0), talking(false), again(false), behind(false), tries(0), ready(false), touched(false), moved(false), away(false), wasFinished(false), atFile(0), atPage(0), trip(0), leaves(0), keeping(false), keepMore(false), keptHere(false), marksDue(false), rounds(0) {
+App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new Panel(window)), top(new Panel(window)), lid(new Panel(window)), book(0), where(SHELF), keyed(false), searched(false), syncing(false), syncFailed(false), turns(0), letters(0), hit(0), resultsPage(1), allBook(false), rest(Awake), zoom(1), lamp(0), ours(false), barOpen(false), following(false), refreshing(false), taking(false), stale(false), swallow(false), minute(0), talking(false), again(false), behind(false), tries(0), ready(false), touched(false), moved(false), away(false), atFile(0), atPage(0), trip(0), keeping(false), keepMore(false), keptHere(false), marksDue(false), rounds(0) {
     it = this; if (!loadFonts()) nickel::log("the letters didn't load");
     Panel::page = [this]() { return pageImage(); };
     home.cover = library::cover; home.go = [this](int p) { home.page = p; drawShelf(); };
@@ -48,7 +48,7 @@ void App::attach() {
 // Nickel paints its window on an image: while nothing of ours is over the page, the page is there, ready to take.
 QImage App::pageImage() {
     if (base->isVisible()) return base->shot();
-    if (!page.isNull() || !book) return page;
+    if (!page.isNull() || !book || nickel::reading() != book) return page;       // one being closed has no page any more
     QWidget *w = book->window(); QPaintDevice *d = w->backingStore() ? w->backingStore()->paintDevice() : 0;
     if (!over->isVisible() && !top->isVisible() && !base->isVisible() && d && d->devType() == QInternal::Image) page = static_cast<QImage *>(d)->convertToFormat(QImage::Format_RGB32);
     else { taking = true; page = QImage(w->size(), QImage::Format_RGB32); page.fill(Panel::look(Paper)); book->render(&page, book->mapTo(w, QPoint())); taking = false; }
@@ -123,8 +123,7 @@ void App::bookOptions(const Book &b) {
 
 void App::setState(const Book &b, int state) {
     QString id = b.id; Act away = [this]() { drawShelf(); }, set = [this, id, state]() {
-        nickel::setState(id, state); QStringList asked = store::get("askedEnd").toStringList(); if (state == ToRead && asked.removeAll(id)) store::set("askedEnd", asked);
-        readBooks(); drawShelf();
+        chose(id, state); readBooks(); drawShelf();
     };
     if (state == b.state) { away(); return; }
     if (state != ToRead || b.read <= 0) { set(); return; }

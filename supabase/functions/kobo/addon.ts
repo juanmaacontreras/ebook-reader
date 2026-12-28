@@ -1,12 +1,12 @@
 // What Atril's own interface on the Kobo (kobo/) and Atril tell each other, without I/O; tested by addon_test.ts.
 // One request says it all (docs/kobo-interface.md, "What it says to Atril"), with the Kobo's Wi-Fi already on:
-//   POST atril  →  where each book was left, the marks made and taken away, how fast each page was read
-//               ←  where the books are on other devices, the marks made and taken away there, the reader's pace, the words
+//   POST atril  →  where each book was left, the states chosen by hand, the marks made and taken away, how fast each page was read
+//               ←  where the books are on other devices, the states and marks changed there, the reader's pace, the words
 //                  kept elsewhere, the summary of the reading, whether the library changed and whether there is a new version
 // The Kobo's own requests (its place, status and minutes; the books) go on as they were: this only adds.
 // Version 1 of the interface only named the open book (`book`, `here`, `seen` → `place`): it is still answered.
 
-import { type AtrilPosition, before, deviceTime, fileFor, type KepubMap, type Manifest, type Place, placeForKobo } from './logic.ts'
+import { type AtrilPosition, before, type BookStatus, deviceTime, fileFor, type KepubMap, type Manifest, type Place, placeForKobo } from './logic.ts'
 
 export const CONTRACT = 1
 
@@ -20,10 +20,11 @@ export interface Gone { id: string; when: string }
 export interface Read { id: string; book: string; from: string; to: string; words: number; seconds: number }
 export interface Here { file: string; n: number; when: string | null }   // the page it shows: its first sentence, and when it was turned
 export interface Left { book: string; file: string; n: number; when: string; seen: string | null }        // where a book was left there and when, and the newest place of another device that it had by then
+export interface Stated { book: string; state: BookStatus; when: string }          // chosen by hand on the Kobo's shelf, or at the end of the book
 export interface Since { at: string; id: string | null }                 // up to where the marks were told: a time of the database, and which one of that same time
 export interface Talk {
   version: number; book: string | null; here: Here | null; seen: string | null; marks: Mark[]; gone: Gone[]; read: Read[]; words: boolean; zone: number | null
-  places: Left[] | null; since: { places: string | null; marks: Since | null }; fresh: string[]           // places: null, version 1; fresh: the books whose marks it doesn't have yet
+  places: Left[] | null; states: Stated[]; since: { places: string | null; marks: Since | null; states: string | null }; fresh: string[]           // places: null, version 1; fresh: the books whose marks it doesn't have yet
 }
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -59,10 +60,14 @@ export function readTalk(raw: Raw, now = new Date()): Talk | null {
     const n = whole(p?.n, 1), when = time(p?.when), file = text(p?.file, 500)
     return UUID.test(p?.book) && n && when && file ? [{ book: p.book, file, n, when, seen: told(p.seen) }] : []
   })
+  const states = list(raw.states).flatMap((s): Stated[] => {
+    const when = time(s?.when)
+    return UUID.test(s?.book) && when && ['to_read', 'reading', 'finished'].includes(s?.state) ? [{ book: s.book, state: s.state, when }] : []
+  })
   const n = whole(raw.here?.n, 1), [, at, id] = SINCE.exec(text(raw.since?.marks, 100)) ?? []
   return {
     version: whole(raw.version) ?? 0, book: UUID.test(raw.book) ? raw.book : null, seen: told(raw.seen), marks, gone, read, words: raw.words === true,
-    places, since: { places: SINCE.exec(text(raw.since?.places, 50))?.[1] ?? null, marks: at ? { at, id: id ?? null } : null }, fresh: list(raw.fresh).filter(id => UUID.test(id)),
+    places, states, since: { places: SINCE.exec(text(raw.since?.places, 50))?.[1] ?? null, marks: at ? { at, id: id ?? null } : null, states: SINCE.exec(text(raw.since?.states, 50))?.[1] ?? null }, fresh: list(raw.fresh).filter(id => UUID.test(id)),
     zone: Number.isInteger(raw.zone) && Math.abs(raw.zone) <= 14 * 60 ? raw.zone : null,
     here: n && typeof raw.here.file === 'string' ? { file: text(raw.here.file, 500), n, when: time(raw.here.when) } : null,
   }

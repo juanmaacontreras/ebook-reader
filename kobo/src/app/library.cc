@@ -86,6 +86,10 @@ QImage cover(const ui::Book &b, int w, int h) {
 
 // --- the index -------------------------------------------------------------------------------------------------------------
 
+bool finished(const QString &book) {
+    bool is = false; ask("SELECT ReadStatus FROM content WHERE ContentID = ? AND ContentType = '6'", QVariantList() << book, [&is](QSqlQuery &q) { is = q.value(0).toInt() == ui::Finished; }); return is;
+}
+
 Contents contents(const QString &book) {
     Contents c; QHash<QString, int> at; QVector<int> before;
     ask("SELECT ContentID, WordCount FROM content WHERE ContentType = '9' AND BookID = ? ORDER BY VolumeIndex", QVariantList() << book, [&](QSqlQuery &q) {

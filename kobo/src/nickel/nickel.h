@@ -259,6 +259,20 @@ bool keepMark(const Kept &k);
 bool dropMark(const QString &id);                      // false: there is none with that name
 void redrawMarks();                                    // on the page that shows
 
+// Kobo's program keeps the marks in a cloud of Kobo's too, by itself: it sends there those that never went, and takes off the Kobo
+// every one of a book that isn't there when it asks for them. Those of the other devices stay out of both: they are Atril's.
+void brought(const QVariantMap &names);                // which ones they are: the names of the marks, by their book's
+void leaveOut(void *marks);                            // out of a list of Bookmarks
+class WithBrought {                                    // that cloud's list of a book's marks and these with it, while it lives
+public:
+    WithBrought(const void *marks, const QString &book);
+    ~WithBrought();
+    const void *at() const { return &all; }
+private:
+    struct Slot { void *kind, *says; }; friend void leaveOut(void *);       // a Bookmark, as a list has it
+    QVector<Slot> all, own; Q_DISABLE_COPY(WithBrought)
+};
+
 // Networks: what Kobo's own switch, list and sync button do, without its windows. How things go is told by the signals
 // of N.wireless(), N.internet() and N.syncer().
 struct Network { QString name; int bars; bool locked, wantsUser, known, now; };       // bars: 1 to 4; known: joined before

@@ -171,7 +171,7 @@ class Kobo:
         elif what in ('wifi', 'cable', 'type', 'key'): getattr(s, what)(rest)
         elif what == 'power': s.power()
         elif what == 'probe': print(s.probe(rest), end='')
-        elif what in ('place', 'mark', 'unmark', 'book', 'status', 'word', 'slow', 'down'): s.atril(what, rest)
+        elif what in ('place', 'mark', 'unmark', 'book', 'status', 'word', 'touch', 'slow', 'down'): s.atril(what, rest)
         else: sys.exit(f'no such step: {step}')
 
     def log(s):

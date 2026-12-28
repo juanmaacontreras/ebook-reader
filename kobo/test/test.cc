@@ -33,7 +33,7 @@ static QByteArray file(const char *name) { QFile f(name); return f.open(QIODevic
 static void talk() {
     QStringList version = QString::fromUtf8(file("VERSION")).split('\n'); OK(version[0].toInt() > 0); OK(!version.value(1).isEmpty() && version.value(1).size() <= 28);       // what it offers fits in its line
     QJsonObject both = QJsonDocument::fromJson(file("test/talk.json")).object(), q = both["request"].toObject(); OK(!q.isEmpty());
-    atril::Talk t; t.version = 2; t.places = q["places"].toArray().toVariantList(); t.since = q["since"].toObject().toVariantMap(); foreach (const QJsonValue &v, q["fresh"].toArray()) t.fresh << v.toString(); t.words = t.summary = true; t.zone = -180;
+    atril::Talk t; t.version = 2; t.places = q["places"].toArray().toVariantList(); t.states = q["states"].toArray().toVariantList(); t.since = q["since"].toObject().toVariantMap(); foreach (const QJsonValue &v, q["fresh"].toArray()) t.fresh << v.toString(); t.words = t.summary = true; t.zone = -180;
     foreach (const QJsonValue &v, q["marks"].toArray()) {
         QJsonObject o = v.toObject(); atril::Mark m; m.id = o["id"].toString(); m.book = o["book"].toString(); m.file = o["file"].toString(); m.text = o["text"].toString(); m.note = o["note"].toString(); m.made = o["made"].toString();
         m.n = o["n"].toDouble(); m.n2 = o["n2"].toDouble(); m.from = o["from"].toString(); m.to = o["to"].toString(); m.start = o["start"].toString(); m.start2 = o["start2"].toString(); t.marks << m;
@@ -41,7 +41,7 @@ static void talk() {
     t.gone = q["gone"].toArray().toVariantList(); t.read = q["read"].toArray().toVariantList();
     SAME(QString::fromUtf8(atril::write(t)), QString::fromUtf8(QJsonDocument(q).toJson(QJsonDocument::Compact)));
 
-    atril::Answer a = atril::read(QJsonDocument(both["answer"].toObject()).toJson()); OK(a.ok); SAME(a.done.size(), 5); SAME(a.places.size(), 1); SAME(a.marks.size(), 2);
+    atril::Answer a = atril::read(QJsonDocument(both["answer"].toObject()).toJson()); OK(a.ok); SAME(a.done.size(), 6); SAME(a.states.size(), 1); SAME(a.states["0c2f6f0e-5a7b-4c1d-9e8f-102030405060"], 1); SAME(atril::stateName(2), QString("finished")); OK(atril::stateName(3).isEmpty()); SAME(a.places.size(), 1); SAME(a.marks.size(), 2);
     const QString MOBY = "1d30701f-6b8c-4d2e-8f90-213141516171"; atril::Answer::Place place = a.places.value(0); SAME(place.book, MOBY); SAME(place.file, QString("OEBPS/Text/cap2.xhtml")); SAME(place.n, 2); SAME(place.by, QString("phone")); SAME(place.at, QString("2026-12-28T14:30:00.000Z"));
     atril::Answer::Theirs mark = a.marks.value(0); SAME(mark.id, QString("9061cfa7-e253-4ebf-9f81-720314253647")); SAME(mark.book, MOBY); SAME(mark.file, QString("OEBPS/Text/cap2.xhtml")); SAME(mark.from, QString("/4/2/1:0")); SAME(mark.to, QString("/4/2/1:9")); SAME(mark.text, QString("sotavento")); SAME(mark.made, QString("2026-12-20T21:14:00.000Z")); OK(!mark.gone); OK(a.marks.value(1).gone);
     SAME(a.known, QStringList(MOBY)); OK(!a.more); SAME(a.since["places"].toString(), QString("2026-12-28T14:30:00.51+00:00")); SAME(a.since["marks"].toString(), QString("2026-12-28T14:29:50.002Z"));
@@ -57,6 +57,7 @@ static void talk() {
     atril::Answer odd = atril::read("{\"atril\":1,\"places\":[{\"book\":\"../x\",\"file\":\"a\",\"n\":1,\"at\":\"2026\"},{\"book\":\"1d30701f-6b8c-4d2e-8f90-213141516171\",\"file\":\"a\",\"n\":0,\"at\":\"2026\"}],"
                                     "\"marks\":[{\"id\":\"1\",\"book\":\"1d30701f-6b8c-4d2e-8f90-213141516171\",\"gone\":true},{\"id\":\"9061cfa7-e253-4ebf-9f81-720314253647\",\"book\":\"1d30701f-6b8c-4d2e-8f90-213141516171\",\"file\":\"a\",\"text\":\" \"}]}");
     OK(odd.ok); OK(odd.places.isEmpty()); OK(odd.marks.isEmpty());
+    OK(atril::read("{\"atril\":1,\"states\":[{\"book\":\"../x\",\"state\":\"reading\"},{\"book\":\"1d30701f-6b8c-4d2e-8f90-213141516171\",\"state\":\"read\"}]}").states.isEmpty());
     // A book copied by cable is no book of Atril's.
     OK(atril::isBook("0c2f6f0e-5a7b-4c1d-9e8f-102030405060")); OK(!atril::isBook("file:///mnt/onboard/x.epub"));
 }

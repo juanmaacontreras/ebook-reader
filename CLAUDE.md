@@ -27,6 +27,7 @@ over a command. The user does all on-device testing.
 - **Don't leave unused software installed.** Tools needed only for a session
   (Node, Playwright, Chromium, Android SDK) go in the session scratchpad, not
   in the system. If a dependency is tried and dropped, remove it right away.
+- **Small things, fast**: only what was asked, checked where it changed; offer the rest in one line.
 - Releases come from `main` only. Work on a branch, let CI build, merge.
 - Never put secrets in the repo. The Supabase URL and publishable key in
   `client/src/config.ts` are public by design (RLS + allow-listed sign-up).

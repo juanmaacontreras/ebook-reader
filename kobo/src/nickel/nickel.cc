@@ -2,7 +2,10 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QEvent>
+#include <QHash>
 #include <QMetaMethod>
+#include <QMutex>
+#include <QSet>
 #include <QThread>
 #include <cstdarg>
 #include <cstdio>
@@ -112,6 +115,23 @@ bool dropMark(const QString &id) {
     Mark mark; N.markNamed(mark.at(), id, QString(), false); bool some = !N.markName(mark.at()).compare(id, Qt::CaseInsensitive); if (some) N.deleteMark(mark.at(), N.device());
     if (N.markGone) N.markGone(mark.at()); return some;
 }
+
+static QMutex guard; static QHash<QString, QStringList> theirs;       // Nickel may ask from another of its threads
+void brought(const QVariantMap &names) { QHash<QString, QStringList> l; foreach (const QString &book, names.keys()) l[book] = names[book].toStringList(); QMutexLocker lock(&guard); theirs = l; }
+static QStringList broughtTo(const QString &book) { QMutexLocker lock(&guard); return theirs.value(book); }
+
+void leaveOut(void *marks) {
+    QSet<QString> out; { QMutexLocker lock(&guard); foreach (const QStringList &l, theirs) out += l.toSet(); }
+    QVector<WithBrought::Slot> &l = *static_cast<QVector<WithBrought::Slot> *>(marks); int had = l.size(); if (out.isEmpty() || !N.markName || !N.markGone) return;
+    for (int i = had - 1; i >= 0; i--) if (out.contains(N.markName(&l.at(i)))) { N.markGone(&l[i]); l.remove(i); }
+    if (l.size() < had) log("%d marks of the other devices stay out of Kobo's cloud", had - l.size());
+}
+WithBrought::WithBrought(const void *marks, const QString &book) : all(*static_cast<const QVector<Slot> *>(marks)) {
+    if (N.markNew && N.nameMark && N.markGone) foreach (const QString &id, broughtTo(book)) { Slot s; N.markNew(&s); N.nameMark(&s, id); own << s; }
+    if (!own.isEmpty()) all += own;
+}
+WithBrought::~WithBrought() { for (int i = 0; i < own.size(); i++) N.markGone(&own[i]); }
+
 void redrawMarks() { QWidget *r = reading(); QObject *its = reader(); if (r && its && N.viewVolume && N.marksChanged) N.marksChanged(its, N.viewVolume(r)); }
 
 bool here(QString *file, int *n, int *m, int *offset) {

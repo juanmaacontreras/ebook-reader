@@ -247,12 +247,39 @@ Deno.test('a book that can\'t be read now: nothing of it is taken for told, and 
   Object.assign(fake.add('highlights', { ...h, id: id(60) }), { synced_at: ago(30) }); place(1, 1, T(33), 'tab1', NEW)
   const seen = { places: ago(60), marks: ago(60) }, a = await say({ fresh: [NEW] }), b = await say({ since: seen })
   assertEquals([a.known, a.marks, a.places, a.since.places], [[], [], [], null])
-  assertEquals([b.marks, b.places, b.since, b.more], [[], [], seen, false])
+  assertEquals([b.marks, b.places, b.since.places, b.since.marks, b.more], [[], [], seen.places, seen.marks, false])
   fake.files.set(file, fake.files.get(`${USER}/${BOOK}/kepub.json`)!)
   const c = await say({ fresh: [NEW], since: a.since }), d = await say({ since: b.since })
   assertEquals([c.known, c.marks.length, c.places.length, d.marks.length, d.places.length], [[NEW], 1, 1, 1, 1])
   assert(Date.parse(d.since.marks) > Date.parse(seen.marks) && Date.parse(d.since.places) > Date.parse(seen.places))
   fake.files.delete(file); fake.tables.highlights = []; fake.tables.positions = []; for (const t of ['books', 'kobo_books']) fake.tables[t] = rows(t).filter(r => (r.book_id ?? r.id) !== NEW)
+})
+
+Deno.test('a state chosen by hand is every device\'s: the last one chosen', async () => {
+  const b = rows('books').find(b => b.id === BOOK)!, was = { ...b }, places = [...rows('positions')], at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const chose = async (state: string, when: string, since: object = {}) => (await talk({ version: 2, places: [], since, states: [{ book: BOOK, state, when }] })).body
+  const done = [`${BOOK}:state`]
+  // Finished on the phone, and the Kobo never said so: its own report that it is being read tells nothing new (`statusChange`).
+  Object.assign(b, { status: 'finished', finished_at: at(5000), updated_at: at(5000) })
+  let said = await chose('reading', at(50))
+  assertEquals([said.done, said.states, b.status, b.updated_at === at(50) || Date.now() - Date.parse(b.updated_at) > 49 * 60_000], [done, [], 'reading', true])
+  said = await chose('finished', at(60))                                                     // chosen before that, told after
+  assertEquals([said.done, said.states, b.status], [done, [{ book: BOOK, state: 'reading' }], 'reading'])
+  const end = at(40)
+  said = await chose('finished', end)
+  assertEquals([said.states, b.status, b.finished_at === end], [[], 'finished', false])                   // put back within a day: the date it had
+  said = await chose('to_read', at(30))
+  const start = rows('positions').find(p => p.book_id === BOOK)!
+  assertEquals([said.done, b.status, b.finished_at, start.section, start.sentence, start.fraction, start.device], [done, 'to_read', null, 1, 0, 0, TAG])
+  // The other way: nothing the first time, then each one that changes, once.
+  const { since } = (await talk({ version: 2, places: [] })).body
+  assert(since.states)
+  Object.assign(b, { status: 'finished', updated_at: at(1), synced_at: new Date().toISOString() })
+  const next = (await talk({ version: 2, places: [], since })).body
+  assertEquals(next.states, [{ book: BOOK, state: 'finished' }])
+  assertEquals((await talk({ version: 2, places: [], states: [{ book: THEIRS, state: 'to_read', when: at(1) }] })).body.done, [`${THEIRS}:state`])
+  assertEquals(rows('books').find(b => b.id === THEIRS)!.status, 'reading')
+  Object.assign(b, was); fake.tables.positions = places
 })
 
 Deno.test('a mark taken away on the Kobo goes with its twin, and does not come back', async () => {

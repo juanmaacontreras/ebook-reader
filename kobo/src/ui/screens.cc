@@ -130,7 +130,8 @@ static void shelf(Canvas &c, const Home &h, qreal top, qreal pitch, int rows) {
         coverAt(c, b, h.cover, x, y, 96, 144, true);
         if (h.notice && i / 4 == rows - 1) continue;             // a notice covers this row's lines
         if (b.fresh) c.line(say::fresh(), Type(700, 16), x, y + 153, 96, 16, Text);
-        else progress(c, x, y + 153, 96, b.state == Finished ? 1 : b.read);
+        else if (b.state == Finished) c.line(say::states()[Finished], Type(400, 16), x, y + 153, 110, 16, Muted);
+        else progress(c, x, y + 153, 96, b.read);
     }
 }
 

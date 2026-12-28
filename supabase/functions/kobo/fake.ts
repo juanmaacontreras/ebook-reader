@@ -36,7 +36,7 @@ export class Fake {
       return prefer.includes('return=representation') ? Response.json(kept, { status: 201 }) : new Response(null, { status: 201 })
     }
     const found = (name === 'reading_hours' ? byHour(this.table('reading_sessions')) : this.table(name)).filter(r => matches(r, u.searchParams))
-    if (method === 'PATCH') { for (const r of found) this.update(name, r, body); return new Response(null, { status: 204 }) }
+    if (method === 'PATCH') { for (const r of found) this.update(name, r, body); return prefer.includes('return=representation') ? Response.json(found) : new Response(null, { status: 204 }) }
     if (method === 'DELETE') { this.tables[name] = this.table(name).filter(r => !found.includes(r)); return new Response(null, { status: 204 }) }
     const order = (u.searchParams.get('order') ?? '').split(',').filter(Boolean).map(x => x.split('.'))
     if (order.length) found.sort((a, b) => order.reduce((n, [by, down]) => n || compare(a[by], b[by]) * (down === 'desc' ? -1 : 1), 0))

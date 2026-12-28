@@ -13,6 +13,9 @@ bool isBook(const QString &id) {
     return UUID.match(id).hasMatch();
 }
 
+static const QStringList STATES = QStringList() << "to_read" << "reading" << "finished";
+QString stateName(int state) { return STATES.value(state); }
+
 QByteArray write(const Talk &t) {
     QJsonObject o; QJsonArray marks;
     foreach (const Mark &m, t.marks.mid(0, MOST)) {
@@ -20,7 +23,7 @@ QByteArray write(const Talk &t) {
         x["from"] = m.from; x["to"] = m.to; x["start"] = m.start; x["start2"] = m.start2; marks.append(x);
     }
     o["atril"] = CONTRACT; o["version"] = t.version; o["marks"] = marks; o["gone"] = QJsonArray::fromVariantList(t.gone.mid(0, MOST)); o["read"] = QJsonArray::fromVariantList(t.read.mid(0, MOST)); o["words"] = t.words; if (t.summary) o["zone"] = t.zone;
-    o["places"] = QJsonArray::fromVariantList(t.places.mid(0, MOST)); o["since"] = QJsonObject::fromVariantMap(t.since); o["fresh"] = QJsonArray::fromStringList(t.fresh.mid(0, MOST));
+    o["places"] = QJsonArray::fromVariantList(t.places.mid(0, MOST)); o["states"] = QJsonArray::fromVariantList(t.states.mid(0, MOST)); o["since"] = QJsonObject::fromVariantMap(t.since); o["fresh"] = QJsonArray::fromStringList(t.fresh.mid(0, MOST));
     return QJsonDocument(o).toJson(QJsonDocument::Compact);
 }
 
@@ -35,6 +38,7 @@ Answer read(const QByteArray &body) {
         QJsonObject m = v.toObject(); Answer::Theirs x; x.id = m["id"].toString().toLower(); x.book = m["book"].toString(); x.gone = m["gone"].toBool(); x.file = m["file"].toString(); x.from = m["from"].toString(); x.to = m["to"].toString(); x.text = m["text"].toString(); x.note = m["note"].toString(); x.made = m["made"].toString();
         if (isBook(x.id) && isBook(x.book) && (x.gone || (!x.file.isEmpty() && !x.text.trimmed().isEmpty()))) a.marks << x;
     }
+    foreach (const QJsonValue &v, o["states"].toArray()) { QString book = v.toObject()["book"].toString(); int state = STATES.indexOf(v.toObject()["state"].toString()); if (isBook(book) && state >= 0) a.states[book] = state; }
     foreach (const QJsonValue &v, o["known"].toArray()) a.known << v.toString();
     a.since = o["since"].toObject().toVariantMap(); a.more = o["more"].toBool();
     foreach (const QString &l, w.keys()) if (w[l].toDouble() >= 40 && w[l].toDouble() <= 1200) a.pace[l] = w[l].toDouble();
