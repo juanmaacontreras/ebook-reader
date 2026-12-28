@@ -1,5 +1,7 @@
 // The link with Atril: what was marked and read here goes up, and what happened on the other devices comes down. One short
-// request and never two at a time, only while the Wi-Fi is already on: nothing here turns it on or waits for it.
+// request and never two at a time, while the Wi-Fi is on: Kobo turns it on by itself when a book is opened, closed or the Kobo
+// wakes up, and here only when he leaves something behind that Atril doesn't have.
+#include <algorithm>
 #include <QCryptographicHash>
 #include <QFile>
 #include <QRegularExpression>
@@ -28,15 +30,18 @@ static const char *iconOf(const QString &device) { return device == "tablet" ? "
 
 static QString shortId(const QString &id) { return id.left(8); }       // enough to know which marks went, in little room
 
+// "span#kobo\\.12\\.1", as Kobo writes the ends of a mark.
+static bool pieceIn(const QString &path, int *n, int *m) { static const QRegularExpression PIECE("kobo\\\\?\\.(\\d+)\\\\?\\.(\\d+)"); QRegularExpressionMatch k = PIECE.match(path); *n = k.captured(1).toInt(); *m = k.captured(2).toInt(); return k.hasMatch(); }
+
 // The marks of Atril's books that it doesn't have yet, also those made before this interface.
 static QVector<atril::Mark> marksToSend() {
-    static const QRegularExpression PIECE("kobo\\\\?\\.(\\d+)\\\\?\\.(\\d+)"); QVector<atril::Mark> l; QSet<QString> sent = store::get("sent").toStringList().toSet();
-    library::ask("SELECT BookmarkID, VolumeID, ContentID, Text, Annotation, DateCreated, StartContainerPath, StartOffset, EndContainerPath, EndOffset FROM Bookmark WHERE Type IN ('highlight', 'note') AND Text IS NOT NULL ORDER BY ContentID", QVariantList(), [&](QSqlQuery &q) {
+    QVector<atril::Mark> l; QSet<QString> sent = store::get("sent").toStringList().toSet();
+    library::ask("SELECT BookmarkID, VolumeID, ContentID, Text, Annotation, DateCreated, StartContainerPath, StartOffset, EndContainerPath, EndOffset FROM Bookmark WHERE Type IN ('highlight', 'note') AND Text IS NOT NULL AND " + library::SEEN + " ORDER BY ContentID", QVariantList(), [&](QSqlQuery &q) {
         atril::Mark m; m.id = q.value(0).toString(); m.book = q.value(1).toString(); if (!atril::isBook(m.id) || !atril::isBook(m.book) || sent.contains(shortId(m.id))) return;
-        QRegularExpressionMatch a = PIECE.match(q.value(6).toString()), b = PIECE.match(q.value(8).toString()); if (!a.hasMatch() || !b.hasMatch()) return;
+        if (!pieceIn(q.value(6).toString(), &m.n, &m.m) || !pieceIn(q.value(8).toString(), &m.n2, &m.m2)) return;
         QString text = q.value(3).toString(); int first = 0, last = text.size(); while (first < last && text[first].isSpace()) first++; while (last > first && text[last - 1].isSpace()) last--;
         m.file = q.value(2).toString(); m.text = text.mid(first, last - first); m.note = q.value(4).toString(); m.made = q.value(5).toString(); if (!m.made.endsWith('Z')) m.made += 'Z';
-        m.n = a.captured(1).toInt(); m.m = a.captured(2).toInt(); m.at = q.value(7).toInt() + first; m.n2 = b.captured(1).toInt(); m.m2 = b.captured(2).toInt(); m.at2 = q.value(9).toInt() - (text.size() - last); if (!m.text.isEmpty()) l << m;       // Kobo takes the blank before a word along
+        m.at = q.value(7).toInt() + first; m.at2 = q.value(9).toInt() - (text.size() - last); if (!m.text.isEmpty()) l << m;       // Kobo takes the blank before a word along
     });
     return l;
 }
@@ -56,22 +61,35 @@ public:
     }
 };
 
+bool App::pending() const { return !store::get("places").toMap().isEmpty() || !store::get("gone").toList().isEmpty() || !store::get("read").toList().isEmpty() || !marksToSend().isEmpty(); }
+
 // `news`: there is something to say or he asked for it; otherwise once every few seconds is enough.
 void App::talk(bool news) {
     if (talking) { again = again || news || askedFor != bookId; return; }
     if (!news && askedFor == bookId && answered.isValid() && answered.elapsed() < 5000) return;
-    if (rest != Awake || !online() || !atril::linked()) { heard(atril::Answer(), QString(), QStringList()); return; }
+    if ((rest != Awake && (rest != Asleep || !news)) || !online() || !atril::linked()) { heard(atril::Answer(), atril::Talk()); return; }
     talking = true; again = false; Packer *p = new Packer; atril::Talk &t = p->talk; t.version = OURS_NOW;
     QVector<atril::Mark> marks = marksToSend(); t.marks = marks.mid(0, 100); again = marks.size() > 100; t.gone = store::get("gone").toList(); t.read = store::get("read").toList(); t.words = store::get("wordsAsked").toString() != today();
+    t.places = store::get("places").toMap().values(); t.since = store::get("since").toMap(); if (!keeping) t.fresh = fresh();
     // The summary: each time it is on the screen, and now and then for when there is no Wi-Fi.
     QDateTime now = QDateTime::currentDateTime(); t.summary = (ours && where == SUMMARY) || now.toMSecsSinceEpoch() - store::get("summary").toMap()["asked"].toLongLong() > 3600000; t.zone = now.offsetFromUtc() / 60;
-    if (book && atril::isBook(bookId)) { Way w = here(); t.book = bookId; t.file = Words::insideOf(contents.files.value(w.file)); t.n = w.n; t.when = turnedAt; t.seen = store::get("seen").toMap().value(bookId).toString(); }
-    askedFor = bookId; QString asked = t.book; QStringList ids; foreach (const atril::Mark &m, t.marks) ids << m.id;
-    connect(p, &QThread::finished, this, [this, p, asked, ids]() {
-        QByteArray json = p->json; p->deleteLater();
-        atril::post(this, "atril", json, [this, asked, ids](bool ok, const QByteArray &body) { talking = false; if (ok) answered.start(); heard(ok ? atril::read(body) : atril::Answer(), asked, ids); });
+    askedFor = bookId; bool busy = keeping;
+    connect(p, &QThread::finished, this, [this, p, busy]() {
+        QByteArray json = p->json; atril::Talk said = p->talk; p->deleteLater();
+        atril::post(this, "atril", json, [this, said, busy](bool ok, const QByteArray &body) {
+            talking = false; if (ok) answered.start(); atril::Answer a = ok ? atril::read(body) : atril::Answer(); if (a.ok && !busy && !keeping) takeMarks(a); heard(a, said);
+            if (a.ok) tries = 0; else if (tries > 0) { tries--; later(this, 2000, [this]() { talk(true); }); }       // the Wi-Fi has just come: the way to Atril may take a little more
+        });
     });
     p->start(QThread::LowPriority);
+}
+
+// He leaves the book or puts the Kobo to sleep: what was done goes now. Kobo turns the Wi-Fi on by itself when the place changed;
+// for the rest it is asked to. Once said, a Kobo that sleeps needs it no more: it goes off without waiting Kobo's two minutes.
+void App::sendNow() {
+    if (!pending()) return;
+    tries = 3; if (online()) { talk(true); return; }
+    later(this, 2000, [this]() { if ((rest == Awake || rest == Asleep) && nickel::wifiOn() && !online() && N.connect && N.connecting && !N.connecting(N.internet()) && pending()) { nickel::log("asking for the Wi-Fi"); N.connect(N.internet()); } });
 }
 
 // --- what comes down -----------------------------------------------------------------------------------------------------------
@@ -81,64 +99,118 @@ static void without(const char *key, const QStringList &done) {
     if (rest.size() != l.size()) store::set(key, rest);
 }
 
-// `asked`: the book the question was about; `marks`: those that went with it.
-void App::heard(const atril::Answer &a, const QString &asked, const QStringList &marks) {
+// `said`: what was asked.
+void App::heard(const atril::Answer &a, const atril::Talk &said) {
     if (a.ok) {
-        without("gone", a.done); without("read", a.done); QStringList sent = store::get("sent").toStringList(); int had = sent.size();
-        foreach (const QString &id, marks) if (a.done.contains(id)) sent << shortId(id);
+        store::Together once; without("gone", a.done); without("read", a.done); QStringList sent = store::get("sent").toStringList(); int had = sent.size();
+        foreach (const atril::Mark &m, said.marks) if (a.done.contains(m.id)) sent << shortId(m.id);
         if (sent.size() != had) store::set("sent", sent);
         if (a.toldWords) { store::set("wordsElsewhere", a.words); store::set("wordsAsked", today()); }
         if (!a.summary.isEmpty()) { QVariantMap s = a.summary; s["asked"] = QDateTime::currentMSecsSinceEpoch(); store::set("summary", s); if (ours && where == SUMMARY && rest == Awake) drawSummary(); }
         QVariantMap pace; foreach (const QString &l, a.pace.keys()) pace[l] = a.pace[l];
         if (!pace.isEmpty() && pace != store::get("pace").toMap()) { store::set("pace", pace); if (book) readContents(); else libraryChanged(); }
         if (a.update.n > OURS_NOW) { QVariantMap u; u["n"] = a.update.n; u["what"] = a.update.what; u["size"] = a.update.size; u["sha256"] = a.update.sha256; store::set("update", u); offerVersion(); }
-        if (!a.library.isEmpty() && a.library != store::get("library").toString() && !syncing && N.sync && N.syncer) { bringing = a.library; N.sync(N.syncer()); }       // the books themselves come by Kobo's own way
-        if (a.place.n && book && asked == bookId) {
-            QVariantMap seen = store::get("seen").toMap(); seen[bookId] = a.place.at; store::set("seen", seen); goOn(a.place);
-        }
+        // The books themselves come by Kobo's own way, and so does how far each one was read on the other devices.
+        behind = heardPlaces(a, said) || behind || (!a.library.isEmpty() && a.library != store::get("library").toString());
+        if (behind && rest == Awake && !syncing && N.sync && N.syncer) { behind = false; bringing = a.library; N.sync(N.syncer()); }
     }
+    if (book && ready && rest == Awake && !goOn() && !again) reveal();
     if (resume) {                                          // Kobo's own question about it: answered by ours, unless there is no Atril to ask
         QPointer<QWidget> d = resume; resume = 0;
         if (a.ok) answer(d, false);
         else {
-            Strip s; s.icon = "phone"; s.title = say::readOn(QString()); s.button = say::go(); s.least = 100; s.press = [this, d]() { closeOver(); if (d) { followed(); answer(d, true); } }; s.close = [this, d]() { closeOver(); if (d) answer(d, false); };
+            Strip s; s.icon = "phone"; s.title = say::readOn(QString()); s.button = say::go(); s.least = 100; s.press = [this, d]() { closeOver(); if (d) { follow(QString(), QString(), 4000); answer(d, true); } }; s.close = [this, d]() { closeOver(); if (d) answer(d, false); };
             notice(s, "place"); over->outside = s.close;
         }
     }
-    if (again && a.ok) { again = false; talk(true); } else again = false;
+    if (again && a.ok) { again = false; talk(true); return; }
+    again = false; if (a.ok && rest == Asleep && N.wifiOver) later(this, 4000, [this]() { if (rest == Asleep && !talking && !keeping && !syncing) N.wifiOver(N.power()); });
 }
 
-// --- the place on another device ---------------------------------------------------------------------------------------------------
+// --- the place -----------------------------------------------------------------------------------------------------------------------
+//
+// One place for every device, the last one read. In the store: `places`, where each book was left here, until Atril has it;
+// `elsewhere`, where each one goes on by another device, until he is taken there; `seen`, the newest of those that he knows of:
+// reading behind one that he doesn't takes nobody back (addon.ts, `counts`); `left`, the last page that showed here.
+
+void App::notePlace(const Way &w) {
+    QString file = Words::insideOf(contents.files.value(w.file)); if (!w.n || file.isEmpty() || !atril::isBook(bookId)) return;
+    QVariantMap p, all = store::get("places").toMap(); QString seen = store::get("seen").toMap().value(bookId).toString();
+    p["book"] = bookId; p["file"] = file; p["n"] = w.n; p["when"] = turnedAt; if (!seen.isEmpty()) p["seen"] = seen; all[bookId] = p; store::set("places", all); moved = false;
+}
+
+void App::keepPlace() {
+    if (!book || !ready) return;
+    if (nickel::reading() == book) spot = here();
+    QString file = contents.files.value(spot.file); if (!spot.n || file.isEmpty()) return;
+    store::Together once; QVariantMap p, all = store::get("left").toMap(); p["file"] = file; p["n"] = spot.n; p["m"] = spot.m; p["at"] = spot.offset; p["page"] = spot.page; all[bookId] = p; store::set("left", all);
+    if (moved && !onlyLooks()) notePlace(spot);
+}
+App::Way App::leftAt() const { QVariantMap p = store::get("left").toMap().value(bookId).toMap(); Way w; w.file = contents.files.indexOf(p["file"].toString()); if (w.file < 0) return Way(); w.page = p["page"].toInt(); w.n = p["n"].toInt(); w.m = p["m"].toInt(); w.offset = p["at"].toInt(); return w; }
+
+void App::stay(const Way &w) { turnedAt = stamp(QDateTime::currentDateTime()); notePlace(w); talk(true); }
+
+void App::saw(const QString &at) {
+    QVariantMap seen = store::get("seen").toMap(), others = store::get("elsewhere").toMap(); if (at.isEmpty()) return;
+    store::Together once; if (seen.value(bookId).toString() < at) { seen[bookId] = at; store::set("seen", seen); }
+    if (others.value(bookId).toMap()["at"].toString() <= at && others.remove(bookId)) store::set("elsewhere", others);
+}
+
+// The places it took are everyone's now; each of those it tells is where that book goes on. True if any is of a book that isn't open.
+bool App::heardPlaces(const atril::Answer &a, const atril::Talk &said) {
+    QVariantMap mine = store::get("places").toMap(), others = store::get("elsewhere").toMap(), seen = store::get("seen").toMap(); bool away = false;
+    foreach (const QVariant &v, said.places) { QVariantMap p = v.toMap(); QString id = p["book"].toString(); if (!a.done.contains(id)) continue; if (mine.value(id).toMap() == p) mine.remove(id); others.remove(id); }
+    foreach (const atril::Answer::Place &p, a.places) {
+        QVariantMap o; o["file"] = p.file; o["n"] = p.n; o["at"] = p.at; o["by"] = p.by; if (p.at <= seen.value(p.book).toString() || others.value(p.book).toMap()["at"].toString() == p.at) continue;
+        others[p.book] = o; away = away || p.book != bookId; nickel::log("%s went on in %s", qPrintable(p.book.left(8)), qPrintable(p.by));
+    }
+    store::set("places", mine); store::set("elsewhere", others); if (!a.since["places"].toString().isEmpty()) { QVariantMap s = store::get("since").toMap(); s["places"] = a.since["places"]; store::set("since", s); }
+    return away;
+}
 
 QString App::chapterName(int file, bool inText) const {
     int c = chapterOf(file, 0); if (c < 0 || c >= chapters.chapters.size()) return QString();
     const Chapter &x = chapters.chapters[c]; return x.number.isEmpty() ? (inText ? say::quoted(x.title) : x.title) : inText ? say::theChapter(x.number) : say::chapter(x.number);
 }
 
-// The page is about to go where the book was left elsewhere: once there, a line tells where one was, and how to go back.
-void App::followed(const QString &by) {
-    Way from = here(); int was = N.chapterPage(book); QWidget *in = book; arriving = [this, from, was, by, in]() {
-        if (book != in || (N.fileIndex(book) == from.file && N.chapterPage(book) == was)) return;       // it was this same page
-        if (from.page <= 1) return;                        // it had never been read here
-        way = from; turns = 0; int file = N.fileIndex(book); QString name = file == from.file ? QString() : chapterName(from.file, true);
-        Strip s; s.icon = iconOf(by); s.title = say::readOn(by); s.text = say::wereAt(name.isEmpty() ? say::thePage(from.page) : name); s.button = say::back(); s.quiet = true; s.press = [this]() { closeOver(); goBack(); }; notice(s, "place");
-    };
-    later(this, 4000, [this]() { arrived(); });             // the same page tells nothing
+// Whether a place is on the page that shows: Kobo gives each page about the same words.
+bool App::shows(const Way &w) const {
+    if (w.file != N.fileIndex(book)) return false;
+    Way now = here(); if (now.n == w.n && now.m == w.m) return true;
+    QSharedPointer<Words> t = Words::readNow(Words::fileOf(bookId), QStringList(contents.files.value(w.file))); int its = N.pagesOf ? qMax(1, N.pagesOf(book, qMax(0, contents.words.value(w.file)))) : 1, all = qMax(1, t->files[0].words);
+    int d = t->wordsBefore(0, qMax(0, t->at(0, w.n, w.m, w.offset))) - t->wordsBefore(0, qMax(0, t->at(0, now.n, now.m, now.offset))); return d >= 0 && d < all / its;
 }
-void App::arrived() { if (!arriving) return; Act f = arriving; arriving = Act(); f(); touched = true; pace.lose(); }
 
-void App::goOn(const atril::Answer::Place &p) {
-    int file = -1; for (int i = 0; i < contents.files.size() && file < 0; i++) { QString inside = Words::insideOf(contents.files[i]); if (inside == p.file || inside.endsWith('/' + p.file) || p.file.endsWith('/' + inside)) file = i; }
-    if (file < 0) return;
-    Way to; to.page = 1; to.file = file; to.n = p.n; to.m = 1; bool still = !touched && !over->isVisible() && !base->isVisible() && !choice;
-    if (p.newer && still) { followed(p.by); go(to); return; }
-    if (choice || base->isVisible()) return;
-    // He is reading here: it is only offered, and not when it is on the very page that shows.
-    QSharedPointer<Words> t = Words::readNow(Words::fileOf(bookId), QStringList(contents.files[file])); int at = t->at(0, p.n, 1, 0), its = N.pagesOf ? qMax(1, N.pagesOf(book, qMax(0, contents.words.value(file)))) : 1, all = qMax(1, t->files[0].words), before = at < 0 ? 0 : t->wordsBefore(0, at);
-    if (file == N.fileIndex(book)) { Way now = here(); int d = before - t->wordsBefore(0, qMax(0, t->at(0, now.n, now.m, now.offset))); if (d >= 0 && d < all / its) return; }
-    to.page = qBound(1, 1 + int(qint64(before) * its / all), its); QString name = chapterName(file, false);
-    Strip s; s.icon = iconOf(p.by); s.title = say::readOn(p.by); s.text = name.isEmpty() ? say::page(to.page) : say::pageOf(name, to.page); s.button = say::go(); s.least = 100;
-    s.press = [this, to]() { closeOver(); remember(); go(to); }; notice(s, "place");
+// The page is about to go where the book was left elsewhere: once there, a line tells where one was, and how to go back.
+void App::follow(const QString &by, const QString &at, int wait) {
+    Way from = here(); QWidget *in = book; int its = ++trip; arriving = [this, from, by, at, in]() {
+        if (book != in) return;
+        bool same = N.fileIndex(book) == atFile && N.chapterPage(book) == atPage; Way was = same ? leftAt() : from;        // the same: Kobo's own sync had already brought it here
+        saw(at); reveal(); atFile = N.fileIndex(book); atPage = N.chapterPage(book); touched = true; pace.lose(); nickel::log("place of %s: %s", qPrintable(by), same ? "it was this page" : "there");
+        if (was.page <= 1 || (same && shows(was))) return;       // it had never been read here, or it was this same page
+        way = was; away = true; turns = 0; QString name = was.file == atFile ? QString() : chapterName(was.file, true);
+        Strip s; s.icon = iconOf(by); s.title = say::readOn(by); s.text = say::wereAt(name.isEmpty() ? say::thePage(was.page) : name); s.button = say::back(); s.quiet = true; s.press = [this]() { closeOver(); goBack(); }; notice(s, "place");
+    };
+    later(this, wait, [this, its]() { if (trip == its) arrived(); });       // the same page tells nothing
+}
+void App::arrived() { if (!arriving) return; Act f = arriving; arriving = Act(); f(); }
+
+// The open book went on by another device: to that place, while nothing was read here since it was opened; else it is offered.
+bool App::goOn() {
+    if (arriving) return true;
+    QVariantMap p = store::get("elsewhere").toMap().value(bookId).toMap(); QString at = p["at"].toString(), by = p["by"].toString(), its = p["file"].toString(); if (!book || at.isEmpty() || at == offered) return false;
+    if (wasFinished) { saw(at); return false; }             // where it was finished is no news
+    int file = -1; for (int i = 0; i < contents.files.size() && file < 0; i++) { QString inside = Words::insideOf(contents.files[i]); if (inside == its || inside.endsWith('/' + its) || its.endsWith('/' + inside)) file = i; }
+    if (file < 0 || choice || (!ours && base->isVisible())) return false;
+    Way to; to.page = 1; to.file = file; to.n = p["n"].toInt(); to.m = 1;
+    if (!touched && !over->isVisible()) { follow(by, at, file != N.fileIndex(book) ? 6000 : shows(to) ? 500 : 900); go(to); return true; }
+    if (ours) return false;
+    if (shows(to)) { saw(at); return false; }
+    // He is reading here: it is only offered.
+    QSharedPointer<Words> t = Words::readNow(Words::fileOf(bookId), QStringList(contents.files[file])); int first = t->at(0, to.n, 1, 0), pages = N.pagesOf ? qMax(1, N.pagesOf(book, qMax(0, contents.words.value(file)))) : 1, all = qMax(1, t->files[0].words);
+    to.page = qBound(1, 1 + int(qint64(first < 0 ? 0 : t->wordsBefore(0, first)) * pages / all), pages); QString name = chapterName(file, false); offered = at; nickel::log("place of %s: offered", qPrintable(by));
+    Strip s; s.icon = iconOf(by); s.title = say::readOn(by); s.text = name.isEmpty() ? say::page(to.page) : say::pageOf(name, to.page); s.button = say::go(); s.least = 100;
+    s.press = [this, to]() { closeOver(); remember(); go(to); }; notice(s, "place"); return false;
 }
 
 // Kobo's own question about it (main.cc): it stays unseen until Atril has been asked.
@@ -154,6 +226,80 @@ void App::unmarked(const QString &id) {
     if (left.size() != words.size()) store::set("wordsElsewhere", left);
 }
 
+// Every book of Atril's that is here and whose marks were never asked for. One that left takes its marks along: they are asked for again if it comes back.
+QStringList App::fresh() const {
+    QStringList here, known, l; foreach (const Book &b, library::books()) if (atril::isBook(b.id)) here << b.id;
+    foreach (const QString &id, store::get("known").toStringList()) if (here.contains(id)) known << id;
+    if (!here.isEmpty()) store::set("known", known);
+    foreach (const QString &id, here) if (!known.contains(id)) l << id;
+    return l;
+}
+
+// Finding in their pages the marks made on the other devices: apart from the page that shows.
+class Finder : public QThread {
+public:
+    struct Its { QString id; int n, m, at, n2, m2, at2; };
+    QVector<atril::Answer::Theirs> marks; QHash<QString, QStringList> files; QHash<QString, QString> users; QHash<QString, QVector<Its> > here;       // here: those that Kobo has, by their file
+    QList<Coming> found; int lost;
+    void run() {
+        QSet<QString> live, have; foreach (const atril::Answer::Theirs &m, marks) if (!m.gone) live << m.id;
+        foreach (const QVector<Its> &l, here) foreach (const Its &i, l) have << i.id;
+        QString now; QSharedPointer<Words> t; Words::Spots s; QHash<QPair<int, int>, QString> there; lost = 0;       // there: which mark is on those letters
+        foreach (const atril::Answer::Theirs &m, marks) {
+            Coming f; if (m.gone) { if (have.contains(m.id)) { f.drop = m.id; f.mark.book = m.book; found << f; } continue; }
+            if (have.contains(m.id)) continue;
+            QString id; foreach (const QString &x, files.value(m.book)) { QString inside = Words::insideOf(x); if (inside == m.file || inside.endsWith('/' + m.file) || m.file.endsWith('/' + inside)) { id = x; break; } }
+            if (id.isEmpty()) { lost++; continue; }
+            if (id != now) {
+                now = id; QString path = Words::fileOf(m.book); t = Words::readNow(path, QStringList(id)); s = Words::spots(path, id); there.clear();
+                foreach (const Its &i, here.value(id)) { Words::Stretch x; x.from = t->at(0, i.n, i.m, i.at); x.to = t->at(0, i.n2, i.m2, i.at2); if (x.from < 0 || x.to > t->files[0].text.size()) continue; x = t->trimmed(0, x); there[qMakePair(x.from, x.to)] = i.id; }
+            }
+            Words::Stretch x = t->stretch(0, s, m.from, m.to, m.text); if (x.from < 0) { lost++; continue; }
+            Words::Stretch solid = t->trimmed(0, x); QPair<int, int> key(solid.from, solid.to); QString was = there.value(key); if (live.contains(was)) continue;       // marked twice on the other devices: once is enough
+            there[key] = m.id; f.drop = was; nickel::Kept &k = f.mark;       // marked on both sides: the one that Atril has stays
+            k.id = m.id; k.book = m.book; k.file = id; k.user = users.value(m.book); k.text = m.text; k.note = m.note; k.made = QDateTime::fromString(m.made, Qt::ISODate).toUTC(); if (!k.made.isValid()) k.made = QDateTime::currentDateTimeUtc();
+            k.n = x.n; k.m = x.m; k.at = x.at; k.n2 = x.n2; k.m2 = x.m2; k.at2 = x.at2; k.progress = double(t->wordsBefore(0, x.from)) / qMax(1, t->files[0].words); found << f;
+        }
+    }
+};
+
+static bool byFile(const atril::Answer::Theirs &a, const atril::Answer::Theirs &b) { return a.book != b.book ? a.book < b.book : a.file < b.file; }
+
+void App::takeMarks(const atril::Answer &a) {
+    if (a.since["marks"].toString().isEmpty()) return;
+    keeping = true; keptUpTo = a.since; keptOf = a.known; keepMore = a.more; keptHere = false; found.clear(); if (a.marks.isEmpty()) { keepMarks(); return; }
+    Finder *f = new Finder; f->marks = a.marks; std::stable_sort(f->marks.begin(), f->marks.end(), byFile); QString open = bookId; std::stable_partition(f->marks.begin(), f->marks.end(), [open](const atril::Answer::Theirs &m) { return m.book == open; });        // the open book's first
+    foreach (const atril::Answer::Theirs &m, f->marks) if (!f->files.contains(m.book)) {
+        f->files[m.book] = library::contents(m.book).files; library::ask("SELECT ___UserID FROM content WHERE ContentID = ? AND ContentType = '6'", QVariantList() << m.book, [&](QSqlQuery &q) { f->users[m.book] = q.value(0).toString(); });
+        library::ask("SELECT BookmarkID, ContentID, StartContainerPath, StartOffset, EndContainerPath, EndOffset FROM Bookmark WHERE VolumeID = ? AND Type IN ('highlight', 'note') AND " + library::SEEN, QVariantList() << m.book, [&](QSqlQuery &q) {
+            Finder::Its i; i.id = q.value(0).toString().toLower(); if (pieceIn(q.value(2).toString(), &i.n, &i.m) && pieceIn(q.value(4).toString(), &i.n2, &i.m2)) { i.at = q.value(3).toInt(); i.at2 = q.value(5).toInt(); f->here[q.value(1).toString()] << i; }
+        });
+    }
+    connect(f, &QThread::finished, this, [this, f]() { found = f->found; nickel::log("%d marks of the other devices: %d to write, %d without a place here", f->marks.size(), found.size(), f->lost); f->deleteLater(); keepMarks(); });
+    f->start(QThread::LowPriority);
+}
+
+// A few at a time: turning a page doesn't wait for them. What was taken away here meanwhile stays away.
+void App::keepMarks() {
+    if (rest == Lent || rest == Off || rest == Empty) { found.clear(); keeping = false; return; }        // not noted: they are asked for again
+    QSet<QString> gone; if (!found.isEmpty()) foreach (const QVariant &v, store::get("gone").toList()) gone << v.toMap()["id"].toString();
+    QStringList sent = store::get("sent").toStringList(); int had = sent.size();
+    for (int i = 0; i < 4 && !found.isEmpty(); i++) {
+        Coming f = found.takeFirst(); bool keep = f.mark.n > 0 && !gone.contains(f.mark.id); if (f.mark.n > 0 && !keep) continue;
+        if (!f.drop.isEmpty()) nickel::dropMark(f.drop);
+        if (keep) { if (nickel::keepMark(f.mark)) sent << shortId(f.mark.id); else nickel::log("Kobo didn't keep the mark %s", qPrintable(f.mark.id.left(8))); }
+        keptHere = keptHere || f.mark.book == bookId;
+    }
+    store::Together once; if (sent.size() != had) store::set("sent", sent);
+    if (!found.isEmpty()) { later(this, 60, [this]() { keepMarks(); }); return; }
+    keeping = false; QVariantMap s = store::get("since").toMap(); s["marks"] = keptUpTo["marks"]; store::set("since", s); store::set("known", QStringList((store::get("known").toStringList() + keptOf).toSet().toList()));
+    if (keptHere) showMarks();
+    rounds = keepMore ? rounds + 1 : 0; if (rounds > 0 && rounds < 30) talk(true);
+}
+
+// On the page that shows, now or as soon as it does: Kobo asleep, a book that is being opened, something chosen on the page.
+void App::showMarks() { marksDue = book; if (!book || !ready || ours || choice || rest != Awake) return; marksDue = false; nickel::redrawMarks(); }
+
 // --- his pace ------------------------------------------------------------------------------------------------------------------------
 
 int App::paceIn(const QString &language) const { return store::get("pace").toMap().value(language.isEmpty() ? QString("es") : language.left(2).toLower()).toInt(); }
@@ -167,7 +313,7 @@ void App::timePage() {
         if (book != in || rest != Awake) return;
         Way w = here(); QString id = contents.files.value(w.file); if (!w.n || id.isEmpty()) { pace.lose(); return; }
         QSharedPointer<Words> t = text; int f = w.file; if (!t) { f = 0; if (!chapter || chapter->files[0].id != id) chapter = Words::readNow(Words::fileOf(bookId), QStringList(id)); t = chapter; }
-        int at = f < t->files.size() ? t->at(f, w.n, w.m, w.offset) : -1; if (at < 0) { pace.lose(); return; }
+        spot = w; int at = f < t->files.size() ? t->at(f, w.n, w.m, w.offset) : -1; if (at < 0) { pace.lose(); return; }
         pace.page(now, w.file, t->wordsBefore(f, at), t->files[f].words);
     });
 }

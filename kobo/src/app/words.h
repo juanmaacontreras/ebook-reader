@@ -32,6 +32,7 @@ public:
     static Spots spotsIn(const QByteArray &page);
     static QString spot(const Spots &s, int n, int m, int offset);      // empty: there is no such piece
     static void settle(const Spots &s, int *n, int *m, int *at, bool end);      // an end of a mark, said by a letter that is in it
+    static bool piece(const Spots &s, const QString &spot, bool end, int *n, int *m, int *at);       // the way back of `spot`; end: what ends there
 
     // What a link of the page `from` leads to, when it is a note (its number and its text); without text it leads elsewhere in the book.
     struct Note { QString mark, text; };
@@ -42,6 +43,11 @@ public:
     int fileWith(const QString &id) const;
     int wordsBefore(int file, int at) const;               // in that file
     int atWord(int file, int word) const;                  // where that one begins
+
+    // Where a mark of another device is, from one letter to another of the file: by its places while they hold the same words, else by its words.
+    struct Stretch { int from, to, n, m, at, n2, m2, at2; Stretch() : from(-1), to(-1), n(0), m(0), at(0), n2(0), m2(0), at2(0) {} };
+    Stretch stretch(int file, const Spots &s, const QString &from, const QString &to, const QString &words) const;      // from -1: it isn't there
+    Stretch trimmed(int file, Stretch s) const;               // without blanks around it
 
     struct Hit { int file, at, length; };
     QVector<Hit> find(const QString &what, int most = 5000) const;     // whatever its capitals and accents (ñ is another letter)

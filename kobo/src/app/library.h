@@ -7,6 +7,7 @@
 namespace library {
 
 extern const QString ROOT, OURS;               // the user's storage and our folder in it
+extern const QString SEEN;                     // of the marks, the ones that weren't taken away: Kobo keeps some of those, hidden
 
 typedef std::function<void(QSqlQuery &)> Row;
 bool ask(const QString &sql, const QVariantList &values, const Row &row);

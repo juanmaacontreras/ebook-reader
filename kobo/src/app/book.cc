@@ -9,26 +9,43 @@ using namespace ui;
 using nickel::N;
 
 static const int KEEP_WAY_BACK = 12;                       // page turns after which a jump is where one reads
+static const int LOOK = 10;                                // turning no more pages than these in a finished book is having a look at it
 
 void App::enterBook(QWidget *view) {
-    book = view; bookId = nickel::openBook(); way = Way(); turns = 0; text.clear(); chapter.clear(); hits.clear(); readContents(); touched = false; arriving = Act(); pace.begin(paceIn(contents.language));
-    turnedAt.clear(); library::ask("SELECT DateLastRead FROM content WHERE ContentID = ? AND ContentType = '6' AND DateLastRead IS NOT DateCreated", QVariantList() << bookId, [this](QSqlQuery &q) { turnedAt = q.value(0).toString(); });
-    Act show = [this, view]() { if (book != view || !ours) return; ours = false; base->putAway(); atFile = N.fileIndex(book); atPage = N.chapterPage(book); timePage(); talk(); };
-    nickel::listen(view, "readerDoneLoading()", [this, show](void **) { later(this, 0, show); });
+    book = view; bookId = nickel::openBook(); way = Way(); away = false; turns = leaves = 0; text.clear(); chapter.clear(); hits.clear(); readContents(); arriving = Act(); pace.begin(paceIn(contents.language));
+    ready = touched = moved = wasFinished = marksDue = false; spot = Way(); offered.clear(); turnedAt.clear(); foreach (const Book &b, books) if (b.id == bookId) wasFinished = b.state == Finished;
+    nickel::listen(view, "readerDoneLoading()", [this, view](void **) { later(this, 0, [this, view]() { if (book == view) opened(); }); });
     nickel::listen(view, "pageChanged(int)", [this](void **) { later(this, 0, [this]() { turned(); }); });
-    later(this, 6000, show);                               // a book that never says it is ready
+    later(this, 6000, [this, view]() { if (book == view) opened(); });       // a book that never says it is ready
+    talk();                                                // while it loads: where it goes on is usually known before its page is there
 }
 
-void App::leaveBook() { keepPace(); arriving = Act(); if (!store::get("read").toList().isEmpty()) later(this, 2000, [this]() { talk(true); }); closeOver(); if (!ours) base->putAway(); book = 0; bookId.clear(); letters = 0; text.clear(); chapter.clear(); hits.clear(); }
+// Its page is ready, and the shelf still over it: one sees at once the page where it goes on, not another one first.
+void App::opened() {
+    if (ready) return;
+    ready = true; atFile = N.fileIndex(book); atPage = N.chapterPage(book); if (goOn()) return;
+    if (!talking) { reveal(); return; }
+    QWidget *in = book; later(this, 1000, [this, in]() { if (book == in && !arriving) reveal(); });
+}
+void App::reveal() { if (!ours) return; ours = false; base->putAway(); atFile = N.fileIndex(book); atPage = N.chapterPage(book); timePage(); if (marksDue) showMarks(); }
+
+bool App::onlyLooks() const { return wasFinished && leaves <= LOOK; }
+
+void App::leaveBook() {
+    keepPace(); keepPlace(); arriving = Act(); QString id = bookId; bool look = onlyLooks();
+    closeOver(); if (!ours) base->putAway(); book = 0; bookId.clear(); ready = false; letters = 0; text.clear(); chapter.clear(); hits.clear(); sendNow();
+    // Kobo takes a finished book for one being read as soon as a page of it is turned.
+    if (look) later(this, 600, [this, id]() { int now = Finished; library::ask("SELECT ReadStatus FROM content WHERE ContentID = ? AND ContentType = '6'", QVariantList() << id, [&now](QSqlQuery &q) { now = q.value(0).toInt(); }); if (now == Reading) { nickel::setState(id, Finished); libraryChanged(); } });
+}
 
 void App::turned() {
     if (!book) return;
-    page = QImage(); int file = N.fileIndex(book), at = N.chapterPage(book); if (ours || (file == atFile && at == atPage)) return;       // it is still being opened, or only drawn again
-    atFile = file; atPage = at;
-    turnedAt = QDateTime::currentDateTimeUtc().toString("yyyy-MM-dd'T'HH:mm:ss.zzz'Z'");
-    if (arriving) { arrived(); return; }
-    touched = true; timePage(); if (way.page && ++turns > KEEP_WAY_BACK) way = Way();
-    if (barOpen) drawBar();
+    page = QImage(); int file = N.fileIndex(book), at = N.chapterPage(book); bool same = file == atFile && at == atPage;
+    if (arriving) { if (!same) { int its = ++trip; later(this, 300, [this, its]() { if (trip == its) arrived(); }); } return; }       // it may go by the beginning of its chapter
+    if (ours || same) return;                              // it is still being opened, or only drawn again
+    atFile = file; atPage = at; turnedAt = QDateTime::currentDateTimeUtc().toString("yyyy-MM-dd'T'HH:mm:ss.zzz'Z'"); touched = moved = true; spot = Way(); leaves++;
+    timePage(); if (way.page && ++turns > KEEP_WAY_BACK) { way = Way(); away = false; }
+    if (barOpen) drawBar(); else goOn();
 }
 
 void App::closeOver() { barOpen = false; over->outside = Act(); over->putAway(); top->putAway(); page = QImage(); pace.disturb(); if (home.notice && ours && where == SHELF && !base->outside) drawShelf(); }
@@ -54,7 +71,7 @@ int App::chapterOf(int file, int at) const {
 void App::barAsked() { if (following) return; if (over->isVisible()) closeOver(); else if (book) showBar(); }
 
 void App::showBar() {
-    barOpen = true; bar.back = []() { N.closeBook(); };
+    barOpen = true; bar.back = [this]() { keepPlace(); N.closeBook(); };
     bar.search = [this]() { showSearch(); }; bar.index = [this]() { showIndex(); }; bar.type = [this]() { showLetters(); };
     bar.move = [this](qreal at, bool done) {
         if (!book) return;
@@ -96,8 +113,8 @@ void App::go(const Way &w) {
     if (!book || !w.page) return;
     if (w.n && w.file < contents.files.size()) { nickel::Place p(bookId, contents.files[w.file], w.n, w.m, w.offset); N.goToMark(book, p.at()); } else goToPage(w.page);
 }
-void App::remember() { turns = 0; if (!way.page) way = here(); }
-void App::goBack() { Way w = way; way = Way(); go(w); }
+void App::remember() { turns = 0; if (!way.page) way = here(); saw(offered); }       // a jump of his own, with that place offered: he chose
+void App::goBack() { Way w = way; bool chosen = away; way = Way(); away = false; go(w); if (chosen) stay(w); }
 
 // Kobo gives each file of the book as many pages as its words fill, whatever it really takes. Within the chapter one is in it is
 // enough to turn its pages; to another one, by a sentence of that page: asked for a chapter's first page, Kobo goes to one before it, empty.

@@ -10,7 +10,7 @@
 
 namespace library {
 
-const QString ROOT = "/mnt/onboard", OURS = ROOT + "/.adds/atril";
+const QString ROOT = "/mnt/onboard", OURS = ROOT + "/.adds/atril", SEEN = "COALESCE(Hidden, 0) NOT IN ('true', '1', 1)";
 
 bool ask(const QString &sql, const QVariantList &values, const Row &row) {
     static int n = 0; QString name = QString("atril%1").arg(++n); bool ok = false;

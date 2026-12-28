@@ -100,6 +100,20 @@ typedef Room<128> Prefs;     // ReadingSettings, PowerSettings, ApplicationSetti
     X(void, setMarkEndChild, (void *, const QVariant &), "_ZN8Bookmark25setEndContainerChildIndexERK8QVariant") \
     X(void, setMarkOrigin, (void *, int), "_ZN8Bookmark9setOriginE14BookmarkOrigin") \
     X(void, setMarkEndAt, (void *, const QVariant &), "_ZN8Bookmark12setEndOffsetERK8QVariant") \
+    /* his marks */ \
+    X(bool, saveMark, (void *mark, const QString &db), "_ZN15BookmarkManager4saveER8BookmarkRK7QString") \
+    X(void, deleteMark, (void *mark, const void *device), "_ZN15BookmarkManager10setDeletedER8BookmarkRK6Device") \
+    X(void, markNamed, (void *ret, const QString &id, const QString &db, bool), "_ZN8Bookmark28retrieveBookmarkByBookmarkIdERK7QStringS2_b") \
+    X(const QString &, markName, (const void *), "_ZNK8Bookmark5getIdEv") \
+    X(void, setMarkText, (void *, const QVariant &), "_ZN8Bookmark7setTextERK8QVariant") \
+    X(void, setMarkNote, (void *, const QVariant &), "_ZN8Bookmark13setAnnotationERK8QVariant") \
+    X(void, setMarkKind, (void *, const QVariant &), "_ZN8Bookmark7setTypeERK8QVariant") \
+    X(void, setMarkUser, (void *, const QVariant &), "_ZN8Bookmark9setUserIdERK8QVariant") \
+    X(void, setMarkProgress, (void *, const QVariant &), "_ZN8Bookmark18setChapterProgressERK8QVariant") \
+    X(void, setMarkMade, (void *, const QDateTime &), "_ZN8Bookmark14setDateCreatedERK9QDateTime") \
+    X(void, setMarkChanged, (void *, const QDateTime &), "_ZN8Bookmark15setDateModifiedERK9QDateTime") \
+    X(void, setMarkColor, (void *, int), "_ZN8Bookmark8setColorE14HighlightColor") \
+    X(void, marksChanged, (QObject *reader, const void *volume), "_ZN19KepubBookReaderBase17annotationsSyncedERK6Volume") \
     /* settings */ \
     X(const void *, device, (), "_ZN6Device16getCurrentDeviceEv") \
     X(void, prefsNew, (void *self, const void *device, bool), "_ZN8SettingsC2ERK6Deviceb") \
@@ -139,6 +153,8 @@ typedef Room<128> Prefs;     // ReadingSettings, PowerSettings, ApplicationSetti
     X(bool, connected, (QObject *), "_ZN15WirelessManager9connectedEv") \
     X(bool, airplane, (QObject *), "_ZN23WirelessWorkflowManager14isAirplaneModeEv") \
     X(void, setAirplane, (QObject *, bool), "_ZN23WirelessWorkflowManager15setAirplaneModeEb") \
+    X(void, connect, (QObject *), "_ZN23WirelessWorkflowManager23connectWirelessSilentlyEv") \
+    X(bool, connecting, (const QObject *), "_ZNK23WirelessWorkflowManager12isConnectingEv") \
     X(void, scan, (QObject *, bool withItsDialog), "_ZN23WirelessWorkflowManager11performScanEb") \
     X(void, join, (QObject *, const void *net, bool), "_ZN23WirelessWorkflowManager11joinNetworkERK15WirelessNetworkb") \
     X(QObject *, syncer, (), "_ZN13N3SyncManager14sharedInstanceEv") \
@@ -146,6 +162,7 @@ typedef Room<128> Prefs;     // ReadingSettings, PowerSettings, ApplicationSetti
     X(bool, syncing, (const QObject *), "_ZNK15SyncManagerBase9isSyncingEv") \
     X(QObject *, power, (), "_ZN22N3PowerWorkflowManager14sharedInstanceEv") \
     X(void, restart, (QObject *), "_ZN22N3PowerWorkflowManager6rebootEv") \
+    X(void, wifiOver, (QObject *power), "_ZN22N3PowerWorkflowManager13attemptToKillEv") \
     X(QObject *, hardware, (), "_ZN15HardwareFactory14sharedInstanceEv") \
     X(int, timeToFull, (const QObject *hardware), "_ZNK3MTK22getTimeInSecondsToFullEv") \
     X(void, rowNew, (void *self, QWidget *parent), "_ZN14IconLeftButtonC1EP7QWidget") \
@@ -235,6 +252,12 @@ private:
 };
 // Where the open page begins. False if it can't be told.
 bool here(QString *file, int *n, int *m, int *offset);
+
+// The marks that Kobo keeps. One made on another device is kept as if it had been made here: its ends are pieces of the page and the letters in them.
+struct Kept { QString id, book, file, user, text, note; QDateTime made; int n, m, at, n2, m2, at2; double progress; };
+bool keepMark(const Kept &k);
+bool dropMark(const QString &id);                      // false: there is none with that name
+void redrawMarks();                                    // on the page that shows
 
 // Networks: what Kobo's own switch, list and sync button do, without its windows. How things go is told by the signals
 // of N.wireless(), N.internet() and N.syncer().

@@ -1,11 +1,12 @@
 // What Atril's own interface on the Kobo (kobo/) and Atril tell each other, without I/O; tested by addon_test.ts.
 // One request says it all (docs/kobo-interface.md, "What it says to Atril"), with the Kobo's Wi-Fi already on:
-//   POST atril  →  the marks made and taken away, how fast each page was read, the open book and its page
-//               ←  where the book is on another device, the reader's pace, the words kept elsewhere, the summary of the
-//                  reading, whether the library changed and whether there is a new version of the interface
+//   POST atril  →  where each book was left, the marks made and taken away, how fast each page was read
+//               ←  where the books are on other devices, the marks made and taken away there, the reader's pace, the words
+//                  kept elsewhere, the summary of the reading, whether the library changed and whether there is a new version
 // The Kobo's own requests (its place, status and minutes; the books) go on as they were: this only adds.
+// Version 1 of the interface only named the open book (`book`, `here`, `seen` → `place`): it is still answered.
 
-import { type AtrilPosition, before, deviceTime, fileFor, type KepubMap, type Manifest, placeForKobo } from './logic.ts'
+import { type AtrilPosition, before, deviceTime, fileFor, type KepubMap, type Manifest, type Place, placeForKobo } from './logic.ts'
 
 export const CONTRACT = 1
 
@@ -18,10 +19,16 @@ export interface Mark {
 export interface Gone { id: string; when: string }
 export interface Read { id: string; book: string; from: string; to: string; words: number; seconds: number }
 export interface Here { file: string; n: number; when: string | null }   // the page it shows: its first sentence, and when it was turned
-export interface Talk { version: number; book: string | null; here: Here | null; seen: string | null; marks: Mark[]; gone: Gone[]; read: Read[]; words: boolean; zone: number | null }
+export interface Left { book: string; file: string; n: number; when: string; seen: string | null }        // where a book was left there and when, and the newest place of another device that it had by then
+export interface Since { at: string; id: string | null }                 // up to where the marks were told: a time of the database, and which one of that same time
+export interface Talk {
+  version: number; book: string | null; here: Here | null; seen: string | null; marks: Mark[]; gone: Gone[]; read: Read[]; words: boolean; zone: number | null
+  places: Left[] | null; since: { places: string | null; marks: Since | null }; fresh: string[]           // places: null, version 1; fresh: the books whose marks it doesn't have yet
+}
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const PATH = /^(\/\d{1,6}){1,60}:\d{1,7}$/
+const SINCE = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|\+00:00))(?:\|([0-9a-f-]{36}))?$/       // as the database writes them
 const MOST = 200                               // of each kind in one request; the rest comes in the next one
 
 // deno-lint-ignore no-explicit-any
@@ -34,7 +41,7 @@ const list = (v: unknown): Raw[] => Array.isArray(v) ? v.slice(0, MOST) : []
 export function readTalk(raw: Raw, now = new Date()): Talk | null {
   if (!raw || typeof raw !== 'object' || raw.atril !== CONTRACT) return null
   const time = (v: unknown) => deviceTime(v, now)?.toISOString() ?? null
-  const seen = typeof raw.seen === 'string' ? Date.parse(raw.seen) : NaN       // as it was told, a clock ahead and all
+  const told = (v: unknown) => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return isNaN(t) ? null : new Date(t).toISOString() }       // as it was told, a clock ahead and all
   const marks = list(raw.marks).flatMap((m): Mark[] => {
     const made = time(m?.made), n = whole(m?.n, 1), n2 = whole(m?.n2, 1), said = text(m?.text, 5000).replace(/\s+/g, ' ').trim()
     if (!UUID.test(m?.id) || !UUID.test(m?.book) || !made || !n || !n2 || !said) return []
@@ -48,9 +55,14 @@ export function readTalk(raw: Raw, now = new Date()): Talk | null {
     const from = time(r?.from), to = time(r?.to), words = whole(r?.words, 1), seconds = whole(r?.seconds, 1)
     return UUID.test(r?.id) && UUID.test(r?.book) && from && to && from <= to && words && seconds && words <= 1e6 && seconds <= 86400 ? [{ id: r.id.toLowerCase(), book: r.book, from, to, words, seconds }] : []
   })
-  const n = whole(raw.here?.n, 1)
+  const places = !Array.isArray(raw.places) ? null : list(raw.places).flatMap((p): Left[] => {
+    const n = whole(p?.n, 1), when = time(p?.when), file = text(p?.file, 500)
+    return UUID.test(p?.book) && n && when && file ? [{ book: p.book, file, n, when, seen: told(p.seen) }] : []
+  })
+  const n = whole(raw.here?.n, 1), [, at, id] = SINCE.exec(text(raw.since?.marks, 100)) ?? []
   return {
-    version: whole(raw.version) ?? 0, book: UUID.test(raw.book) ? raw.book : null, seen: isNaN(seen) ? null : new Date(seen).toISOString(), marks, gone, read, words: raw.words === true,
+    version: whole(raw.version) ?? 0, book: UUID.test(raw.book) ? raw.book : null, seen: told(raw.seen), marks, gone, read, words: raw.words === true,
+    places, since: { places: SINCE.exec(text(raw.since?.places, 50))?.[1] ?? null, marks: at ? { at, id: id ?? null } : null }, fresh: list(raw.fresh).filter(id => UUID.test(id)),
     zone: Number.isInteger(raw.zone) && Math.abs(raw.zone) <= 14 * 60 ? raw.zone : null,
     here: n && typeof raw.here.file === 'string' ? { file: text(raw.here.file, 500), n, when: time(raw.here.when) } : null,
   }
@@ -94,7 +106,31 @@ export function highlightFrom(mark: Mark, map: KepubMap, manifest: Manifest): { 
 // A word is kept in blue, a phrase in green.
 export const colorOf = (said: string): 'blue' | 'green' => /\s/.test(said) ? 'green' : 'blue'
 
+export interface Theirs { id: string; book: string; gone?: boolean; file?: string; from?: string; to?: string; text?: string; note?: string; made?: string }
+
+// A mark of another device, as the Kobo finds it in its own page: its ends as paths of the chapter, and the words in case its
+// chapter counts otherwise. `book`: the name that device knows it by. null: in no chapter of the Kobo's.
+export function markFor(h: { id: string; cfi: string; text: string; note: string | null; section: number | null; deleted: boolean; created_at: string }, book: string, map: KepubMap | null): Theirs | null {
+  if (h.deleted) return { id: h.id, book, gone: true }
+  const file = map?.files.find(f => f.i === h.section && f.n), ends = sentencePath(h.cfi)
+  return file ? { id: h.id, book, file: file.p, from: ends?.start ?? '', to: ends?.end ?? '', text: h.text, note: h.note ?? '', made: new Date(h.created_at).toISOString() } : null
+}
+
 // ---- The place on another device ------------------------------------------------------------
+
+// Whether where this Kobo left a book is now its place for everyone. Reading behind a place of another device that it hadn't
+// heard of takes nobody back; past it, or knowing it, it does. The apps go by the same rule (client/src/data/places.ts, and
+// `place` in supabase/schema.sql).
+export function counts(to: Place, current: AtrilPosition | null, device: string, seen: string | null): boolean {
+  if (!current || current.device === device || current.section === null || current.sentence === null) return true
+  return (!!seen && Date.parse(current.updated_at) <= Date.parse(seen)) || before({ section: current.section, sentence: current.sentence }, to)
+}
+
+/** 0..1 through the whole book, counted in sentences: as the apps do (client/src/book/remap.ts). */
+export function fractionOf(m: Manifest, at: Place): number {
+  const all = m.sections.reduce((n, s) => n + s.sentences.length, 0)
+  return all ? (m.sections.reduce((n, s) => s.i < at.section ? n + s.sentences.length : n, 0) + at.sentence) / all : 0
+}
 
 export interface Elsewhere { file: string; n: number; at: string; newer: boolean }
 

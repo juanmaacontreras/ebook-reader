@@ -1,7 +1,7 @@
 // deno test supabase/functions/kobo
 import { assertEquals } from 'jsr:@std/assert@1'
 import said from '../../../kobo/test/talk.json' with { type: 'json' }
-import { colorOf, elsewhere, highlightFrom, type Hour, langOf, lastMonday, type Mark, paceOf, readPackage, readTalk, sentencePath, summaryOf, wordsKept } from './addon.ts'
+import { colorOf, counts, elsewhere, fractionOf, highlightFrom, type Hour, langOf, lastMonday, type Mark, markFor, paceOf, readPackage, readTalk, sentencePath, summaryOf, wordsKept } from './addon.ts'
 import type { AtrilPosition, KepubMap, Manifest } from './logic.ts'
 
 const map: KepubMap = { v: 1, files: [{ p: 'OEBPS/Text/cap1.xhtml', i: 2, n: 3 }, { p: 'OEBPS/Text/cap2.xhtml', i: 3, n: 2 }] }
@@ -45,7 +45,26 @@ Deno.test('words in blue, phrases in green', () => {
   assertEquals(colorOf('de aspecto patibulario'), 'green')
 })
 
-Deno.test('where the book is on another device', () => {
+Deno.test('a mark of another device goes to the page by its letters, or by its words', () => {
+  const h = { id: 'x', cfi: 'epubcfi(/6/6[id2]!/4/2,/6/3:32,/8/1:4)', text: 'saludó.\nPasó', note: null, section: 2, deleted: false, created_at: '2026-12-20T21:14:00+00:00' }
+  assertEquals(markFor(h, 'b', map), { id: 'x', book: 'b', file: 'OEBPS/Text/cap1.xhtml', from: '/4/2/6/3:32', to: '/4/2/8/1:4', text: 'saludó.\nPasó', note: '', made: '2026-12-20T21:14:00.000Z' })
+  assertEquals(markFor({ ...h, cfi: 'epubcfi(/6/6!/4/2/6)' }, 'b', map)?.from, '')
+  assertEquals([markFor({ ...h, section: 9 }, 'b', map), markFor(h, 'b', null), markFor({ ...h, deleted: true }, 'b', null)], [null, null, { id: 'x', book: 'b', gone: true }])
+  // There and back it is the same one.
+  const back = highlightFrom(mark({ n: 2, n2: 3, start: '/4/2/6/3:26', start2: '/4/2/8/1:0', from: '/4/2/6/3:32', to: '/4/2/8/1:4' }), map, text)!
+  assertEquals(back.cfi, 'epubcfi(/6/6!/4/2,/6/3:32,/8/1:4)')
+})
+
+Deno.test('the last place counts, unless it takes back one that this Kobo had not heard of', () => {
+  const T = (h: number) => `2026-12-28T${String(h).padStart(2, '0')}:00:00.000Z`, at = (section: number, sentence: number, device = 'pc1'): AtrilPosition => ({ section, sentence, fraction: 0, device, updated_at: T(12) })
+  const back = { section: 2, sentence: 1 }, on = { section: 3, sentence: 1 }
+  assertEquals([counts(back, null, 'kobo:1', null), counts(back, at(3, 0, 'kobo:1'), 'kobo:1', null)], [true, true])
+  assertEquals([counts(back, at(3, 0), 'kobo:1', null), counts(back, at(3, 0), 'kobo:1', T(11)), counts(back, at(3, 0), 'kobo:1', T(12))], [false, false, true])        // told, and he went back
+  assertEquals([counts(on, at(3, 0), 'kobo:1', null), counts({ section: 3, sentence: 0 }, at(3, 0), 'kobo:1', null)], [true, false])        // past it; the very same place
+  assertEquals([fractionOf(text, { section: 2, sentence: 0 }), fractionOf(text, on)], [0, .8])
+})
+
+Deno.test('where the book is on another device (version 1)', () => {
   const at = (section: number, sentence: number, when: string, device = 'phone1'): AtrilPosition => ({ section, sentence, fraction: .5, device, updated_at: when })
   const here = (file: string, n: number, when: string | null) => ({ file: `OEBPS/Text/${file}.xhtml`, n, when })
   const T = (h: number) => `2026-12-28T${String(h).padStart(2, '0')}:00:00.000Z`
@@ -123,10 +142,12 @@ Deno.test('when a book ends is said only with something to go by', () => {
 // The very words that the add-on writes and reads: kobo/test/ checks its side against the same file.
 Deno.test('both sides understand the same request', () => {
   const now = new Date('2026-12-28T15:00:00Z'), t = readTalk(said.request, now)!
-  assertEquals([t.version, t.words, t.zone, t.marks.length, t.gone.length, t.read.length], [1, true, -180, 2, 1, 1])
-  assertEquals(t.here, { file: 'OEBPS/Text/cap1.xhtml', n: 2, when: '2026-12-28T14:03:00.000Z' })
+  assertEquals([t.version, t.words, t.zone, t.marks.length, t.gone.length, t.read.length], [2, true, -180, 2, 1, 1])
+  assertEquals(t.places, [{ ...said.request.places[0], when: '2026-12-28T14:03:00.000Z' }])
+  assertEquals([t.since, t.fresh], [{ places: said.request.since.places, marks: { at: '2026-12-28T13:21:40.7+00:00', id: '8f50be96-d142-4dae-8e70-619203142536' } }, said.request.fresh])
+  assertEquals(markFor({ id: said.answer.marks[0].id, cfi: 'epubcfi(/6/8!/4/2,/1:0,/1:9)', text: 'sotavento', note: null, section: 3, deleted: false, created_at: '2026-12-20T21:14:00Z' }, said.answer.marks[0].book, map), said.answer.marks[0])
   assertEquals(t.marks[0], { ...said.request.marks[0], note: null, made: '2026-12-28T14:01:00.000Z' })
-  assertEquals(Object.keys(said.answer).sort(), ['atril', 'done', 'library', 'pace', 'place', 'summary', 'update', 'words'])
+  assertEquals(Object.keys(said.answer).sort(), ['atril', 'done', 'known', 'library', 'marks', 'more', 'pace', 'places', 'since', 'summary', 'update', 'words'])
   assertEquals(Object.keys(said.answer.summary), Object.keys(summaryOf({ books: [], device: [], hours: [], late: [], all: [] }, now.getTime(), -180)))
   assertEquals(readPackage(said.answer.update), said.answer.update)
 })
@@ -134,7 +155,10 @@ Deno.test('both sides understand the same request', () => {
 Deno.test('what can not be understood is left out', () => {
   const now = new Date('2026-12-28T15:00:00Z'), id = '4b1c7a52-9d0e-4f6b-8a3c-2d5e6f708192'
   for (const x of [null, 'x', {}, { atril: 2 }]) assertEquals(readTalk(x, now), null)
-  assertEquals(readTalk({ atril: 1 }, now), { version: 0, book: null, here: null, seen: null, marks: [], gone: [], read: [], words: false, zone: null })
+  assertEquals(readTalk({ atril: 1 }, now), { version: 0, book: null, here: null, seen: null, marks: [], gone: [], read: [], words: false, zone: null, places: null, since: { places: null, marks: null }, fresh: [] })
+  const here = { book: id, file: 'c1.xhtml', n: 1, when: '2026-12-28T14:00:00Z' }
+  assertEquals(readTalk({ atril: 1, places: [here, { ...here, n: 0 }, { ...here, book: 'x' }, { ...here, when: 'x' }, null], since: { places: "x' or 1", marks: '2026-12-28T14:00:00Z|x' }, fresh: ['x', id] }, now),
+    { ...readTalk({ atril: 1 }, now)!, places: [{ ...here, when: '2026-12-28T14:00:00.000Z', seen: null }], fresh: [id] })
   for (const zone of ['x', 1.5, 9000]) assertEquals(readTalk({ atril: 1, zone }, now)?.zone, null)
   const t = readTalk({
     atril: 1, book: '../x', here: { n: 1 }, seen: '2027-01-01T00:00:00Z', marks: [{ id, book: id, text: ' ', n: 1, n2: 1, made: '2026-12-28T14:00:00Z' }, { id: 'x' }, null],

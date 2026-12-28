@@ -31,8 +31,9 @@ static QByteArray file(const char *name) { QFile f(name); return f.open(QIODevic
 // --- what both say (talk.json, also in supabase/functions/kobo/addon_test.ts) ------------------------------------------------------
 
 static void talk() {
-    QJsonObject both = QJsonDocument::fromJson(file("test/talk.json")).object(), q = both["request"].toObject(), here = q["here"].toObject(); OK(!q.isEmpty());
-    atril::Talk t; t.version = 1; t.book = q["book"].toString(); t.file = here["file"].toString(); t.n = here["n"].toDouble(); t.when = here["when"].toString(); t.seen = q["seen"].toString(); t.words = t.summary = true; t.zone = -180;
+    QStringList version = QString::fromUtf8(file("VERSION")).split('\n'); OK(version[0].toInt() > 0); OK(!version.value(1).isEmpty() && version.value(1).size() <= 28);       // what it offers fits in its line
+    QJsonObject both = QJsonDocument::fromJson(file("test/talk.json")).object(), q = both["request"].toObject(); OK(!q.isEmpty());
+    atril::Talk t; t.version = 2; t.places = q["places"].toArray().toVariantList(); t.since = q["since"].toObject().toVariantMap(); foreach (const QJsonValue &v, q["fresh"].toArray()) t.fresh << v.toString(); t.words = t.summary = true; t.zone = -180;
     foreach (const QJsonValue &v, q["marks"].toArray()) {
         QJsonObject o = v.toObject(); atril::Mark m; m.id = o["id"].toString(); m.book = o["book"].toString(); m.file = o["file"].toString(); m.text = o["text"].toString(); m.note = o["note"].toString(); m.made = o["made"].toString();
         m.n = o["n"].toDouble(); m.n2 = o["n2"].toDouble(); m.from = o["from"].toString(); m.to = o["to"].toString(); m.start = o["start"].toString(); m.start2 = o["start2"].toString(); t.marks << m;
@@ -40,8 +41,10 @@ static void talk() {
     t.gone = q["gone"].toArray().toVariantList(); t.read = q["read"].toArray().toVariantList();
     SAME(QString::fromUtf8(atril::write(t)), QString::fromUtf8(QJsonDocument(q).toJson(QJsonDocument::Compact)));
 
-    atril::Answer a = atril::read(QJsonDocument(both["answer"].toObject()).toJson()); OK(a.ok); SAME(a.done.size(), 4);
-    SAME(a.place.file, QString("OEBPS/Text/cap2.xhtml")); SAME(a.place.n, 2); SAME(a.place.by, QString("phone")); OK(a.place.newer); SAME(a.place.at, QString("2026-12-28T14:30:00.000Z"));
+    atril::Answer a = atril::read(QJsonDocument(both["answer"].toObject()).toJson()); OK(a.ok); SAME(a.done.size(), 5); SAME(a.places.size(), 1); SAME(a.marks.size(), 2);
+    const QString MOBY = "1d30701f-6b8c-4d2e-8f90-213141516171"; atril::Answer::Place place = a.places.value(0); SAME(place.book, MOBY); SAME(place.file, QString("OEBPS/Text/cap2.xhtml")); SAME(place.n, 2); SAME(place.by, QString("phone")); SAME(place.at, QString("2026-12-28T14:30:00.000Z"));
+    atril::Answer::Theirs mark = a.marks.value(0); SAME(mark.id, QString("9061cfa7-e253-4ebf-9f81-720314253647")); SAME(mark.book, MOBY); SAME(mark.file, QString("OEBPS/Text/cap2.xhtml")); SAME(mark.from, QString("/4/2/1:0")); SAME(mark.to, QString("/4/2/1:9")); SAME(mark.text, QString("sotavento")); SAME(mark.made, QString("2026-12-20T21:14:00.000Z")); OK(!mark.gone); OK(a.marks.value(1).gone);
+    SAME(a.known, QStringList(MOBY)); OK(!a.more); SAME(a.since["places"].toString(), QString("2026-12-28T14:30:00.51+00:00")); SAME(a.since["marks"].toString(), QString("2026-12-28T14:29:50.002Z"));
     SAME(a.pace["es"], 199); SAME(a.pace["en"], 174); OK(a.toldWords); SAME(a.words.size(), 1); SAME(a.words[0].toMap()["text"].toString(), QString("sotavento"));
     OK(!a.library.isEmpty()); SAME(a.update.n, 2); SAME(int(a.update.size), 812345); SAME(a.update.sha256.size(), 64);
 
@@ -49,9 +52,12 @@ static void talk() {
 
     // An Atril that doesn't know this interface, one of another time, and no answer at all.
     OK(!atril::read("{}").ok); OK(!atril::read("{\"atril\":2,\"done\":[]}").ok); OK(!atril::read("").ok); OK(!atril::read("<html>").ok);
-    atril::Answer least = atril::read("{\"atril\":1,\"place\":null,\"update\":null,\"pace\":{\"es\":9000}}"); OK(least.ok); SAME(least.place.n, 0); SAME(least.update.n, 0); OK(!least.toldWords); OK(least.pace.isEmpty()); OK(least.summary.isEmpty());
+    atril::Answer least = atril::read("{\"atril\":1,\"update\":null,\"pace\":{\"es\":9000}}"); OK(least.ok); OK(least.places.isEmpty()); OK(least.marks.isEmpty()); OK(least.since.isEmpty()); SAME(least.update.n, 0); OK(!least.toldWords); OK(least.pace.isEmpty()); OK(least.summary.isEmpty());
+    // What can't be a place or a mark isn't one.
+    atril::Answer odd = atril::read("{\"atril\":1,\"places\":[{\"book\":\"../x\",\"file\":\"a\",\"n\":1,\"at\":\"2026\"},{\"book\":\"1d30701f-6b8c-4d2e-8f90-213141516171\",\"file\":\"a\",\"n\":0,\"at\":\"2026\"}],"
+                                    "\"marks\":[{\"id\":\"1\",\"book\":\"1d30701f-6b8c-4d2e-8f90-213141516171\",\"gone\":true},{\"id\":\"9061cfa7-e253-4ebf-9f81-720314253647\",\"book\":\"1d30701f-6b8c-4d2e-8f90-213141516171\",\"file\":\"a\",\"text\":\" \"}]}");
+    OK(odd.ok); OK(odd.places.isEmpty()); OK(odd.marks.isEmpty());
     // A book copied by cable is no book of Atril's.
-    atril::Talk none; none.book = "file:///mnt/onboard/Libros/x.epub"; none.n = 3; OK(!atril::write(none).contains("here"));
     OK(atril::isBook("0c2f6f0e-5a7b-4c1d-9e8f-102030405060")); OK(!atril::isBook("file:///mnt/onboard/x.epub"));
 }
 
@@ -83,6 +89,20 @@ static void places() {
     const int ENDS[][7] = { { 1, 4, 1, 0, 3, 7, 1 }, { 1, 5, 1, -4, 4, 1, 26 }, { 1, 3, 2, 0, 3, 1, 9 }, { 1, 3, 3, 5, 3, 3, 5 }, { 1, 1, 1, 0, 1, 1, 0 }, { 1, 99, 1, 0, 99, 1, 0 },
                             { 0, 1, 1, 11, 1, 2, 0 }, { 0, 2, 1, 27, 3, 1, 0 }, { 0, 3, 3, 1, 3, 3, 1 }, { 0, 3, 1, 9, 3, 1, 9 } };
     for (unsigned i = 0; i < sizeof ENDS / sizeof *ENDS; i++) { const int *e = ENDS[i]; int n = e[1], m = e[2], at = e[3]; Words::settle(spots, &n, &m, &at, e[0]); SAME(QString("%1.%2:%3").arg(n).arg(m).arg(at), QString("%1.%2:%3").arg(e[4]).arg(e[5]).arg(e[6])); }
+    // The way back of each letter's place, for the beginning and for the end of a mark.
+    for (Words::Spots::const_iterator i = spots.begin(); i != spots.end(); ++i) for (int k = 0; k <= i->size; k++) for (int end = 0; end < 2; end++) {
+        if (k == (end ? 0 : i->size)) continue;            // it is the piece before, or the next one
+        int n = 0, m = 0, at = 0; OK(Words::piece(spots, Words::spot(spots, i.key().first, i.key().second, k), end, &n, &m, &at)); SAME(QString("%1.%2:%3").arg(n).arg(m).arg(at), QString("%1.%2:%3").arg(i.key().first).arg(i.key().second).arg(k));
+    }
+    { int n, m, at; OK(!Words::piece(spots, "/4/2/99/1:3", false, &n, &m, &at)); OK(!Words::piece(spots, "", true, &n, &m, &at)); }
+    // The marks of another device: at their places, across pieces and with other blanks; when the places say other words, the same words the nearest; and when it can't be told which, none.
+    struct { const char *from, *to, *words, *is; } THEIRS[] = { { "3.1:0", "3.5:14", "El farero no bajó: miraba las luces de la otra orilla", "El farero no bajó:   miraba las luces de la otra orilla" }, { "3.3:1", "3.3:5", "bajó", "bajó" }, { "2.1:0", "2.1:23", "Llovía sobre el puerto.", "Llovía sobre el puerto." },
+                                                                 { "2.1:0", "2.1:6", "la otra orilla", "la otra orilla" }, { "", "", "miraba las luces", "miraba las luces" }, { "", "", "el", "" }, { "2.1:0", "2.1:6", "no está escrito", "" } };
+    for (unsigned i = 0; i < sizeof THEIRS / sizeof *THEIRS; i++) {
+        QString ends[2] = { THEIRS[i].from, THEIRS[i].to }; for (int e = 0; e < 2; e++) if (!ends[e].isEmpty()) ends[e] = Words::spot(spots, ends[e].section('.', 0, 0).toInt(), ends[e].section('.', 1).section(':', 0, 0).toInt(), ends[e].section(':', 1).toInt());
+        Words::Stretch x = t->stretch(0, spots, ends[0], ends[1], QString::fromUtf8(THEIRS[i].words)); QString is = x.from < 0 ? QString() : t->files[0].text.mid(x.from, x.to - x.from); SAME(is, QString::fromUtf8(THEIRS[i].is));
+        if (x.from >= 0) { SAME(t->at(0, x.n, x.m, x.at), x.from); SAME(t->at(0, x.n2, x.m2, x.at2), x.to); }
+    }
     SAME(Words::spots(BOOK, "b!OEBPS!no.xhtml").size(), 0); SAME(Words::readNow("build/nothing.epub", QStringList(ID))->files[0].words, 0);
 
     // The words before a place, and the note.

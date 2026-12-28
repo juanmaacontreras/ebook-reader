@@ -165,8 +165,6 @@ QSharedPointer<Words> Words::readNow(const QString &path, const QStringList &ids
         if (!page.isEmpty()) parse(page, &f);
         t->files << f;
     }
-    int n = 0; foreach (const File &f, t->files) n += f.words;
-    nickel::log("words: %d in %d files, %d in the zip", n, t->files.size(), z.entries.size());
     return t;
 }
 
@@ -237,6 +235,37 @@ void Words::settle(const Spots &s, int *n, int *m, int *at, bool end) {
         k = s.find(qMakePair(a, b)); if (k == s.end()) return;
         *n = a; *m = b; *at = end ? k->solid : 0; if (!end && k->solid) return;
     }
+}
+
+bool Words::piece(const Spots &s, const QString &spot, bool end, int *n, int *m, int *at) {
+    QString path = spot.section(':', 0, 0); int letter = spot.section(':', 1).toInt(), best = -1; if (path.isEmpty()) return false;
+    for (Spots::const_iterator i = s.begin(); i != s.end(); ++i) {
+        if (i->path != path) continue;
+        int a = i->letters, b = a + i->size, away = end ? (letter <= a ? a - letter + 1 : qMax(0, letter - b)) : (letter < a ? a - letter : qMax(0, letter - b + 1));       // 0: in it
+        if (best >= 0 && away >= best) continue;
+        best = away; *n = i.key().first; *m = i.key().second; *at = qBound(0, letter - a, i->size);
+    }
+    return best >= 0;
+}
+
+static QString letters(const QString &s) { QString r; r.reserve(s.size()); foreach (const QChar &c, s) if (!c.isSpace() && c.unicode() != 0xad) r += c; return r; }
+
+Words::Stretch Words::trimmed(int file, Stretch s) const {
+    const QString &t = files[file].text; if (s.from < 0) return s;
+    while (s.from < s.to && t[s.from].isSpace()) s.from++;
+    while (s.to > s.from && t[s.to - 1].isSpace()) s.to--;
+    return s;
+}
+
+Words::Stretch Words::stretch(int file, const Spots &s, const QString &from, const QString &to, const QString &words) const {
+    Stretch r; const QString &t = files[file].text;
+    if (piece(s, from, false, &r.n, &r.m, &r.at) && piece(s, to, true, &r.n2, &r.m2, &r.at2)) { r.from = at(file, r.n, r.m, r.at); r.to = at(file, r.n2, r.m2, r.at2); }
+    if (r.from >= 0 && r.to > r.from && r.to <= t.size() && letters(t.mid(r.from, r.to - r.from)) == letters(words)) return r;
+    // Its chapter counts otherwise: the same words, the nearest to there. Without a place, only if they are said once.
+    int near = r.from; const Hit *best = 0; QVector<Hit> all = find(words); r = Stretch();
+    for (int i = 0; i < all.size(); i++) if (all[i].file == file && (!best || qAbs(all[i].at - near) < qAbs(best->at - near))) best = &all[i];
+    if (!best || (near < 0 && all.size() > 1)) return r;
+    Point a = point(file, best->at), b = point(file, best->at + best->length - 1); r.from = best->at; r.to = best->at + best->length; r.n = a.n; r.m = a.m; r.at = a.offset; r.n2 = b.n; r.m2 = b.m; r.at2 = b.offset + 1; return r;
 }
 
 // Elements have even numbers and the text between them odd ones, whatever pieces it was cut into (foliate-js, epubcfi.js).

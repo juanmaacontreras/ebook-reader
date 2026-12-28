@@ -7,6 +7,7 @@
 #include "../atril/pace.h"
 #include "../atril/talk.h"
 #include "../nickel/letters.h"
+#include "../nickel/nickel.h"
 #include "../ui/screens.h"
 #include "library.h"
 #include "meaning.h"
@@ -14,6 +15,8 @@
 #include "words.h"
 
 void later(QObject *owner, int ms, const ui::Act &act);
+
+struct Coming { nickel::Kept mark; QString drop; Coming() { mark.n = 0; } };       // a mark of another device on its way into Kobo's: one to keep, one to drop, or one in place of the other
 
 class App : public QObject {
 public:
@@ -32,6 +35,7 @@ public:
     void ended();                                          // the page after the last one was asked for
     enum Rest { Awake, Asleep, Off, Empty, Lent };         // Lent: the storage is in the PC's hands
     void rests(Rest why);
+    void keepPlace();                                      // where the open book is, before its page goes
     void plugged(bool toPc);                               // a cable that charges
     void tells(QWidget *dialog);                           // Kobo made a window that only tells something
     void resumes(QWidget *dialog);                         // Kobo asks whether to go on where the book was left elsewhere
@@ -64,7 +68,7 @@ private:
     void showNetworks(); void drawNetworks(); void showKey(const QString &network, const QString &problem); void writeKey(const QString &network, const QString &problem, bool asks, bool user); void joined(bool well);
 
     // book.cc
-    void enterBook(QWidget *view); void leaveBook(); void turned();
+    void enterBook(QWidget *view); void opened(); void reveal(); void leaveBook(); void turned(); bool onlyLooks() const;      // opened: its page is ready, under the shelf; reveal: and it shows; onlyLooks: at a book that he had finished
     void showBar(); void drawBar(); void fillBar(); void closeOver();
     void whole(const Panel::Screen &screen);               // a whole screen over the book
     void backToPage();                                     // and its end
@@ -84,8 +88,10 @@ private:
     void drawPicture(bool fast = false);
 
     // atril.cc
-    void talk(bool news = false); void heard(const atril::Answer &a, const QString &asked, const QStringList &marks);
-    void goOn(const atril::Answer::Place &p); void followed(const QString &by = QString()); void arrived();
+    void talk(bool news = false); void heard(const atril::Answer &a, const atril::Talk &said); void sendNow(); bool pending() const;       // pending: something was done here that Atril doesn't know
+    void notePlace(const Way &w); void stay(const Way &w); void saw(const QString &at); Way leftAt() const;       // stay: he chose this page, for every device; saw: he knows of that place of another one; leftAt: where the open book was left here
+    bool heardPlaces(const atril::Answer &a, const atril::Talk &said); bool goOn(); void follow(const QString &by, const QString &at, int wait); void arrived(); bool shows(const Way &w) const;      // goOn: true, on its way to where the book was left elsewhere; shows: that place is on this page
+    QStringList fresh() const; void takeMarks(const atril::Answer &a); void keepMarks(); void showMarks();        // the marks of the other devices, into Kobo's
     QString chapterName(int file, bool inText) const;      // "Capítulo 54", or its title; inText: as the middle of a sentence says it
     void unmarked(const QString &id); int paceIn(const QString &language) const; void timePage(); void keepPace();
     void offerVersion(); void getVersion();
@@ -107,6 +113,8 @@ private:
     void *lamp;                                            // Nickel's light
     Stopwatch opening;                                     // since a book was touched
     bool ours, barOpen, following, refreshing, taking, stale, swallow; int minute;        // ours: the shelf is what shows; following: a link; refreshing: the shelf is about to be read again; taking: the page's image is being made; stale: it has to be; swallow: this finger isn't for the page
-    bool talking, again, touched; QString turnedAt, bringing, askedFor; Stopwatch answered; int atFile, atPage; QPointer<QWidget> resume; ui::Act arriving;      // touched: he turned a page since the book was opened or the Kobo woke up; turnedAt: when the page that shows was; bringing: what the sync that runs is to bring; arriving: what to do once at the place read elsewhere; askedFor, answered: the book of the last talk and how long ago it was; atFile, atPage: the page that shows
+    bool talking, again, behind; int tries; QString bringing, askedFor; Stopwatch answered; QPointer<QWidget> resume;       // behind: Kobo's own sync has something to bring; tries: left for a Wi-Fi that has just come; bringing: what the sync that runs is to bring; askedFor, answered: the book of the last talk and how long ago it was
+    bool ready, touched, moved, away, wasFinished; int atFile, atPage, trip, leaves; Way spot; QString turnedAt, offered; ui::Act arriving;       // ready: its page is there; touched: he turned a page since the book was opened or the Kobo woke up; moved: since its place was last noted; away: the way back is to where one was here, before going where another device was; atFile, atPage: the page that shows, spot: where it begins, turnedAt: since when; leaves: turned in all; offered: the place that was offered; arriving: what to do once at the place read elsewhere
+    QList<Coming> found; bool keeping; QVariantMap keptUpTo; QStringList keptOf; bool keepMore, keptHere, marksDue; int rounds;       // keeping: they are being found and written; the rest, what to note once they are all there
     atril::Pace pace; QSharedPointer<Words> chapter;       // how fast he reads, by the text of the chapter that is open
 };

@@ -157,6 +157,97 @@ Deno.test('a new version is told to the ones that are behind, and comes from the
   assertEquals(await (await ask(new Request(`${BASE}/functions/v1/kobo/${TOKEN}/atril/package`))).text(), 'tgz')
 })
 
+// --- version 2: every place and every mark, both ways ---
+
+const place = (section: number, sentence: number, when: string, device = 'pc1', book_id = BOOK) => {
+  fake.tables.positions = rows('positions').filter(p => p.book_id !== book_id)
+  return fake.add('positions', { book_id, user_id: USER, section, sentence, cfi: 'x', fraction: .5, device, updated_at: when, base: null })
+}
+const now = () => rows('positions').find(p => p.book_id === BOOK)!
+const say = (more: object = {}) => talk({ version: 2, places: [], since: {}, fresh: [], ...more }).then(r => r.body)
+const here = (file: string, n: number, when: string, seen?: string) => ({ places: [{ book: BOOK, file: `OEBPS/${file}.xhtml`, n, when, ...(seen ? { seen } : {}) }] })
+
+Deno.test('the place where the Kobo was left is everyone\'s at once', async () => {
+  place(1, 0, T(1))
+  const a = await say(here('c2', 1, T(2)))
+  assertEquals([a.done, a.places, 'place' in a], [[BOOK], [], false])
+  assertEquals([now().section, now().sentence, now().cfi, now().fraction, now().device, now().updated_at], [2, 0, 'epubcfi(/6/6!/4/2,/1:0,/1:14)', .5, TAG, T(2)])
+  // Kobo's own report of it comes a while later: nothing changes for the others.
+  assertEquals((await say(here('c2', 1, T(3)))).done, [BOOK])
+  assertEquals(now().updated_at, T(2))
+})
+
+Deno.test('it takes nobody back from a place it had not heard of, and is told where that is', async () => {
+  place(2, 1, T(10))
+  const a = await say(here('c1', 2, T(12)))
+  assertEquals([a.done, now().section, now().device], [[BOOK], 2, 'pc1'])
+  assertEquals(a.places, [{ book: BOOK, file: 'OEBPS/c2.xhtml', n: 2, at: T(10), by: null }])
+  // Also when it had been told before: it says again where it is.
+  assertEquals((await say({ ...here('c1', 2, T(13)), since: { places: new Date().toISOString() } })).places.length, 1)
+  // Told, and back to where he was: that counts, also with a clock behind.
+  const b = await say(here('c1', 2, T(9), T(10)))
+  assertEquals([b.places, now().section, now().sentence, now().device, now().updated_at], [[], 1, 1, TAG, new Date(Date.parse(T(10)) + 1).toISOString()])
+})
+
+Deno.test('another device that moves in the middle is not taken back', async () => {
+  place(2, 0, T(20)); const real = fake.fetch.bind(fake)
+  fake.fetch = (url, init) => { if (init?.method === 'POST' && url.includes('/positions')) { fake.fetch = real; place(2, 1, T(21)) } return real(url, init) }
+  const a = await say(here('c1', 1, T(22), T(20)))
+  assertEquals([now().section, now().sentence, now().device], [2, 1, 'pc1'])
+  assertEquals(a.places.map((p: { at: string }) => p.at), [T(21)])      // and this one is told where that is
+})
+
+Deno.test('read earlier and told later: the last one read stays, and this Kobo is told', async () => {
+  place(1, 1, T(20)); const a = await say(here('c2', 1, T(15)))
+  assertEquals([now().section, now().sentence, now().device, a.done, a.places.map((p: { n: number; at: string }) => [p.n, p.at])], [1, 1, 'pc1', [BOOK], [[2, T(20)]]])
+})
+
+Deno.test('the places of every book, since the last time it asked', async () => {
+  const SECOND = '3f529231-8dae-4f40-a1b2-435363738393'
+  fake.add('books', book({ id: SECOND, title: 'Otro', kepub_path: `${USER}/${SECOND}/book.kepub.epub` })); fake.files.set(`${USER}/${SECOND}/kepub.json`, fake.files.get(`${USER}/${BOOK}/kepub.json`)!)
+  fake.add('kobo_books', { device_id: DEVICE, book_id: SECOND, kid: 'aaaaaaaa-0000-4000-8000-000000000001', removed: false, told: [] })
+  fake.add('reading_sessions', { id: id(900), user_id: USER, book_id: SECOND, kind: 'read', device: 'tab1', device_kind: 'tablet', started_at: T(0), ended_at: T(1), seconds: 0, words: 0, pace_words: 0, pace_seconds: 0, updated_at: T(1) })
+  place(2, 1, T(30)); place(1, 1, T(31), 'tab1', SECOND); place(1, 0, T(31), 'tab1', THEIRS)
+  const a = await say()
+  assertEquals(a.places.map((p: { book: string; n: number; by: string }) => [p.book, p.n, p.by]), [['aaaaaaaa-0000-4000-8000-000000000001', 2, 'tablet'], [BOOK, 2, null]])
+  // Nothing new; then only what moved. (The last ten seconds are told again: a write may show up late.)
+  for (const p of rows('positions')) p.synced_at = new Date(Date.now() - 60_000).toISOString()
+  assertEquals((await say({ since: { places: new Date(Date.now() - 30_000).toISOString() } })).places, [])
+  place(1, 1, T(32)); const b = await say({ since: { places: new Date(Date.now() - 30_000).toISOString() } })
+  assertEquals(b.places.map((p: { book: string }) => p.book), [BOOK])
+  assert(Date.parse(b.since.places) <= Date.now() - 10_000)
+  fake.tables.positions = []; for (const t of ['books', 'kobo_books']) fake.tables[t] = rows(t).filter(r => (r.book_id ?? r.id) !== SECOND)
+})
+
+Deno.test('the marks of other devices: all those of a book it has just got, then what changes', async () => {
+  fake.tables.highlights = []
+  const add = (n: number, more: object = {}) => { const h = fake.add('highlights', { id: id(n), user_id: USER, book_id: BOOK, text: 'patibulario', note: null, color: 'blue', section: 1, chapter: 'Uno', cfi: 'epubcfi(/6/4!/4/2,/1:14,/1:25)', deleted: false, created_at: T(1), updated_at: T(1), ...more }); h.synced_at = new Date(Date.now() - 60_000).toISOString(); return h }
+  add(40); add(41, { deleted: true }); add(42, { book_id: THEIRS, user_id: 'user-2' }); add(43, { section: 9 })
+  const a = await say({ fresh: [BOOK, THEIRS] })
+  assertEquals(a.marks, [{ id: id(40), book: BOOK, file: 'OEBPS/c1.xhtml', from: '/4/2/1:14', to: '/4/2/1:25', text: 'patibulario', note: '', made: T(1) }])
+  assertEquals([a.known, a.more], [[BOOK, THEIRS], false])
+  // From then on, what changed: one more, and one taken away.
+  add(44, { text: 'Fin', section: 2 }).synced_at = new Date().toISOString(); Object.assign(rows('highlights')[0], { deleted: true, synced_at: new Date().toISOString() })
+  const b = await say({ since: a.since })
+  assertEquals(b.marks.map((m: { id: string; gone?: boolean }) => [m.id, !!m.gone]).sort(), [[id(40), true], [id(44), false]])
+  // As many as fit, and the rest after them, none twice though they have the same time.
+  const at = new Date(Date.now() - 50_000).toISOString(); fake.tables.highlights = []
+  for (let n = 1000; n < 1950; n++) add(n).synced_at = at
+  const got: string[] = []; let since = { marks: new Date(Date.now() - 55_000).toISOString() }, rounds = 0, more = true
+  while (more && rounds < 9) { const r = await say({ since }); got.push(...r.marks.map((m: { id: string }) => m.id)); since = r.since; more = r.more; rounds++ }
+  assertEquals([got.length, new Set(got).size, rounds], [950, 950, 3])
+  assertEquals((await say({ since })).marks, [])
+  fake.tables.highlights = []
+})
+
+Deno.test('a mark taken away on the Kobo goes with its twin, and does not come back', async () => {
+  const h = { user_id: USER, book_id: BOOK, text: 'Fin', note: null, color: 'blue', section: 2, cfi: 'epubcfi(/6/6!/4/4,/1:0,/1:3)', deleted: false, created_at: T(1), updated_at: T(1) }
+  fake.add('highlights', { ...h, id: id(50) }); fake.add('highlights', { ...h, id: id(51) }); fake.add('highlights', { ...h, id: id(52), cfi: 'epubcfi(/6/6!/4/2,/1:0,/1:4)' })
+  const a = await say({ gone: [{ id: id(50), when: T(40) }], fresh: [BOOK] })
+  assertEquals([a.done, rows('highlights').map(h => h.deleted), a.marks.map((m: { id: string }) => m.id)], [[id(50)], [true, true, false], [id(52)]])
+  fake.tables.highlights = []
+})
+
 Deno.test('the log says what happened, never the token nor the words', () => {
   const said = JSON.stringify(rows('kobo_log'))
   assert(said.includes('2 marks') && said.includes('place of phone'))

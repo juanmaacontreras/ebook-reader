@@ -32,7 +32,7 @@ static bool byHash(const Marked &a, const Marked &b) { return qHash(a.book + a.t
 // The next of the words that he kept, in an order that looks like chance and shows them all before starting again.
 static bool nextWord(ui::Rest *r) {
     QVector<Marked> l; QVariantMap known = store::get("words").toMap();
-    library::ask("SELECT b.Text, b.VolumeID, v.Title, b.ContentID FROM Bookmark b JOIN content v ON v.ContentID = b.VolumeID AND v.ContentType = '6' WHERE b.Type = 'highlight' AND b.Text IS NOT NULL", QVariantList(), [&l](QSqlQuery &q) {
+    library::ask("SELECT b.Text, b.VolumeID, v.Title, b.ContentID FROM Bookmark b JOIN content v ON v.ContentID = b.VolumeID AND v.ContentType = '6' WHERE b.Type = 'highlight' AND b.Text IS NOT NULL AND " + library::SEEN, QVariantList(), [&l](QSqlQuery &q) {
         static const QRegularExpression EDGES("^\\W+|\\W+$", QRegularExpression::UseUnicodePropertiesOption);
         Marked m; m.text = q.value(0).toString().remove(EDGES); m.book = q.value(1).toString(); m.title = q.value(2).toString().trimmed(); m.file = q.value(3).toString(); if (isWord(m.text)) l << m;
     });
@@ -60,7 +60,7 @@ static bool nextWord(ui::Rest *r) {
 
 void App::rests(Rest why) {
     if (minute) { killTimer(minute); minute = 0; }
-    if (book) keepPace(); arriving = Act(); applyTheme(); restView = nickel::view(); rest = why;
+    if (book) keepPace(); if (why == Lent) keepPlace(); arriving = Act(); applyTheme(); restView = nickel::view(); rest = why;
     if (why == Lent && book) leaveBook();
     if (why == Asleep && !nextWord(&kept)) {
         kept = ui::Rest(); QVector<Book> all = library::books(); last = Book(); lastChapter.clear();
@@ -74,11 +74,11 @@ void App::rests(Rest why) {
         else if (!last.id.isEmpty()) restCover(c, last, library::cover, lastChapter);
         else message(c, "book", say::emptyTitle(), say::emptyText());
     });
-    lid->redraw(true);
+    lid->redraw(true); if (why == Asleep) sendNow();
 }
 
 void App::wakes() {
-    rest = Awake; restView = 0; lid->putAway(); applyTheme(); touched = false; if (book) timePage(); later(this, 1200, [this]() { talk(); });
+    rest = Awake; restView = 0; lid->putAway(); applyTheme(); touched = false; if (book && ready) { timePage(); goOn(); } later(this, 1200, [this]() { if (marksDue) showMarks(); talk(pending()); });
     if (ours && where == SHELF) showShelf(false); else if (ours && where == SUMMARY) drawSummary(); else if (ours) base->redraw();        // it may be another day, or night
     noticeWaiting();
 }

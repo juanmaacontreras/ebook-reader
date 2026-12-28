@@ -70,7 +70,7 @@ void App::listenToKobo() {
     QObject *w = N.wireless ? N.wireless() : 0, *i = N.internet ? N.internet() : 0, *s = N.syncer ? N.syncer() : 0;
     static const char *const CHANGES[] = { "scanningFinished()", "networkConnected()", "networkDisconnected()", "wifiEnabled(bool)" };
     // A Wi-Fi that came back by itself is just connected: Kobo says that there is internet only when something asked it to connect.
-    for (int k = 0; k < 4; k++) nickel::listen(w, CHANGES[k], [this, k](void **) { if (!k) searched = true; later(this, 0, [this]() { settingsChanged(); }); if (k == 1) later(this, 1500, [this]() { talk(); }); });
+    for (int k = 0; k < 4; k++) nickel::listen(w, CHANGES[k], [this, k](void **) { if (!k) searched = true; later(this, 0, [this]() { settingsChanged(); }); if (k == 1) { tries = 3; later(this, 300, [this]() { talk(pending()); }); } });
     nickel::listen(i, "internetIsAccessible()", [this](void **) { joined(true); later(this, 500, [this]() { talk(); }); });
     nickel::listen(i, "joinFailed()", [this](void **) { joined(false); });
     nickel::listen(i, "connectingFailed()", [this](void **) { joined(false); });

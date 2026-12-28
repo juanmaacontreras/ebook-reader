@@ -99,6 +99,21 @@ Place::Place(const QString &book, const QString &file, int n, int m, int offset,
     N.setMarkEnd(k, container(n2 ? n2 : n, n2 ? m2 : m)); N.setMarkEndChild(k, -99); N.setMarkEndAt(k, n2 ? offset2 : offset);
     if (n2 && N.setMarkOrigin) N.setMarkOrigin(k, 1);       // something found, not something he marked: that is how it can be taken away
 }
+bool keepMark(const Kept &k) {
+    if (!N.saveMark || !N.setMarkText || !N.setMarkKind || !N.setMarkMade || !N.setMarkChanged || !N.setMarkUser) return false;
+    Mark mark; N.markNew(mark.at()); void *i = mark.at(); N.nameMark(i, k.id); N.setMarkBook(i, k.book); N.setMarkFile(i, k.file); N.setMarkUser(i, k.user);
+    N.setMarkStart(i, container(k.n, k.m)); N.setMarkStartChild(i, -99); N.setMarkStartAt(i, k.at); N.setMarkEnd(i, container(k.n2, k.m2)); N.setMarkEndChild(i, -99); N.setMarkEndAt(i, k.at2);
+    N.setMarkText(i, k.text); if (!k.note.isEmpty() && N.setMarkNote) N.setMarkNote(i, k.note); N.setMarkKind(i, QString(k.note.isEmpty() ? "highlight" : "note")); N.setMarkMade(i, k.made); N.setMarkChanged(i, k.made);
+    if (N.setMarkProgress) N.setMarkProgress(i, k.progress); if (N.setMarkColor) N.setMarkColor(i, 4);       // the grey of a screen without colours
+    bool ok = N.saveMark(i, QString()); if (N.markGone) N.markGone(i); return ok;
+}
+bool dropMark(const QString &id) {
+    if (!N.markNamed || !N.markName || !N.deleteMark || !N.device) return false;
+    Mark mark; N.markNamed(mark.at(), id, QString(), false); bool some = !N.markName(mark.at()).compare(id, Qt::CaseInsensitive); if (some) N.deleteMark(mark.at(), N.device());
+    if (N.markGone) N.markGone(mark.at()); return some;
+}
+void redrawMarks() { QWidget *r = reading(); QObject *its = reader(); if (r && its && N.viewVolume && N.marksChanged) N.marksChanged(its, N.viewVolume(r)); }
+
 bool here(QString *file, int *n, int *m, int *offset) {
     QWidget *r = reading(); if (!r || !N.here || !N.markPath) return false;
     Mark k; N.here(k.at(), r); *file = N.markFile(k.at()); QStringList p = QString(N.markPath(k.at())).remove('\\').section("kobo.", 1).split('.'); *offset = N.markOffset(k.at());

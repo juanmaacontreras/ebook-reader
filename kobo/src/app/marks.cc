@@ -46,7 +46,7 @@ void App::choiceOver(bool gone) {
     closeOver();
     if (choice && !gone && N.redrawMark) N.redrawMark(choice);          // Kobo takes a mark off the page while it is chosen
     if (choice && N.choiceOver) N.choiceOver(choice);
-    choice = 0;
+    choice = 0; if (marksDue) showMarks();
 }
 
 void App::mark(bool marked) {

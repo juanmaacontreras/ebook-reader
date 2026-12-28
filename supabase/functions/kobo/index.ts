@@ -28,11 +28,12 @@
 // writes in one go; a device's own lookups are cached in the instance.
 
 import {
-  colorOf, CONTRACT, elsewhere, highlightFrom, lastMonday, PACE_DAYS, type Package, paceOf, readPackage, readTalk, type Summary, summaryOf, wordsKept,
+  colorOf, CONTRACT, counts, elsewhere, fractionOf, highlightFrom, lastMonday, type Left, markFor, PACE_DAYS, type Package, paceOf, readPackage, readTalk, type Since,
+  type Summary, summaryOf, wordsKept,
 } from './addon.ts'
 import {
   type AtrilBook, type AtrilPosition, deviceTime, entitlement, type KepubMap, type KoboState, type Manifest,
-  metadata, offerNewer, placeFromKobo, readCursor, readingState, removedEntitlement, replacedOnDevice, samePlace, seriesNumbers, START, startOf, statusChange,
+  metadata, offerNewer, placeForKobo, placeFromKobo, readCursor, readingState, removedEntitlement, replacedOnDevice, samePlace, seriesNumbers, START, startOf, statusChange,
   type SyncCursor, takesPlace, tell, toldAfter, wordsBetween, writeCursor,
 } from './logic.ts'
 
@@ -178,6 +179,13 @@ function idsOf(dev: Device): Promise<Ids> {
       own: new Set(rows.map(r => r.book_id)),
     }
   })
+}
+// The same, sure to know these ones if the device has them.
+async function idsWith(dev: Device, books: string[]): Promise<Ids> {
+  const known = await idsOf(dev)
+  if (books.every(b => known.own.has(b))) return known
+  cache.delete(`ids:${dev.id}`)
+  return idsOf(dev)
 }
 async function bookId(dev: Device, id: string): Promise<string | null> {
   if (!UUID.test(id)) return id
@@ -618,25 +626,77 @@ async function summary(dev: Device, zone: number): Promise<Summary> {
   return summaryOf({ books, device, hours: recent, late, all } as Parameters<typeof summaryOf>[0], now, zone)
 }
 
+// Where this Kobo left its books: everyone's place from now on, when it counts (addon.ts). The rest are told where they are.
+async function takePlaces(dev: Device, places: Left[], ours: Map<string, string>, current: Map<string, AtrilPosition>): Promise<{ done: string[]; taken: Set<string>; refused: string[]; notes: string[] }> {
+  const done: string[] = [], taken = new Set<string>(), refused: string[] = [], notes: string[] = []
+  await Promise.all(places.map(async p => {
+    const id = ours.get(p.book), [files, body] = id ? await Promise.all([kepubMap(dev.user_id, id), manifest(dev.user_id, id)]) : [null, null]
+    if (id && (!files || !body)) return                                 // can't be read now: next time
+    done.push(p.book)
+    const to = files && placeFromKobo(files, { Source: p.file, Type: 'KoboSpan', Value: `kobo.${p.n}.1` }), was = current.get(id!) ?? null
+    const cfi = to && body!.sections.find(s => s.i === to.section)?.sentences[to.sentence]?.c
+    if (!id || !to || !cfi) return
+    if (was && was.section === to.section && was.sentence === to.sentence) { taken.add(id); return }
+    // A move made knowing the other place comes after it, whatever the clocks say. `base`: another device may move meanwhile.
+    // The database has the last word (`lww`, `place`): what it didn't keep doesn't come back.
+    const after = was && was.device !== dev.tag && p.seen && Date.parse(was.updated_at) <= Date.parse(p.seen) ? Date.parse(was.updated_at) + 1 : 0
+    const kept = counts(to, was, dev.tag, p.seen) && await rest<Rows>('positions?on_conflict=book_id&select=book_id', {
+      method: 'POST', prefer: 'resolution=merge-duplicates,return=representation',
+      body: JSON.stringify({
+        book_id: id, user_id: dev.user_id, cfi, ...to, fraction: fractionOf(body!, to), device: dev.tag,
+        updated_at: new Date(Math.max(Date.parse(p.when), after)).toISOString(), base: was?.updated_at ?? null,
+      }),
+    })
+    if (kept && kept.length) { taken.add(id); notes.push(`place ${to.section}.${to.sentence}`) }
+    else { refused.push(id); notes.push(`${to.section}.${to.sentence} doesn't take back ${was?.section}.${was?.sentence}`) }
+  }))
+  return { done, taken, refused, notes }
+}
+
+// Up to where something was told: a little before now, since a write that began earlier may still show up with its time.
+const upTo = (last: string | null | undefined) => { const now = new Date(Date.now() - 10_000).toISOString(); return last && Date.parse(last) < Date.parse(now) ? last : now }
+
+// The marks of other devices: what changed since the last time, and all those of the books that it has just got.
+const MOST_MARKS = 400
+async function marksFrom(dev: Device, since: Since | null, fresh: string[]): Promise<{ rows: Rows; since: string; known: string[]; more: boolean }> {
+  const mine = `highlights?select=id,book_id,cfi,text,note,section,deleted,created_at,synced_at&user_id=eq.${dev.user_id}`, at = q(`"${since?.at}"`)
+  const [changed, all] = await Promise.all([
+    since ? rest<Rows>(`${mine}&${since.id ? `or=(synced_at.gt.${at},and(synced_at.eq.${at},id.gt.${since.id}))` : `synced_at=gt.${q(since.at)}`}&order=synced_at,id&limit=${MOST_MARKS}`) : [],
+    fresh.length ? rest<Rows>(`${mine}&deleted=is.false&book_id=in.(${fresh.join(',')})&order=book_id,id&limit=1000`) : [],
+  ])
+  const full = changed.length === MOST_MARKS, end = changed.at(-1)
+  // The last book may have come cut: it goes whole in the next answer.
+  const cut = all.length === 1000 && all[0].book_id !== all[999].book_id ? all[999].book_id as string : null
+  return {
+    rows: [...all.filter(h => h.book_id !== cut), ...changed.filter(h => !fresh.includes(h.book_id))], known: fresh.filter(id => id !== cut), more: full || !!cut,
+    since: full ? `${end.synced_at}|${end.id}` : upTo(end?.synced_at ?? since?.at),
+  }
+}
+
 async function talk(req: Request, dev: Device): Promise<Routed> {
   const said = readTalk(await req.json().catch(() => null))
   if (!said) return { res: json({ error: 'not understood' }, 400), note: 'not understood' }
   // The books by the ids this device knows them by (`kid`): ours, and only the ones of this user.
-  const named = [...new Set([said.book, ...said.marks.map(m => m.book), ...said.read.map(r => r.book)].filter((id): id is string => !!id))]
+  const left = said.places ?? []
+  const named = [...new Set([said.book, ...said.marks.map(m => m.book), ...said.read.map(r => r.book), ...left.map(p => p.book), ...said.fresh].filter((id): id is string => !!id))]
   const ours = new Map((await Promise.all(named.map(async id => [id, await bookId(dev, id)] as const))).filter((x): x is [string, string] => !!x[1]))
   const ids = [...new Set(ours.values())].filter(id => UUID.test(id)), open = said.book ? ours.get(said.book) ?? null : null
-  const [books, places, map, pace, kept, sum, news] = await Promise.all([
+  const [books, places, moved, map, pace, kept, sum, news] = await Promise.all([
     ids.length ? rest<{ id: string; sha256: string | null }[]>(`books?select=id,sha256&user_id=eq.${dev.user_id}&kepub_path=not.is.null&id=in.(${ids.join(',')})`) : [],
-    open ? positionsOf(dev, [open]) : new Map<string, AtrilPosition>(),
+    positionsOf(dev, [...new Set([open, ...left.map(p => ours.get(p.book))])].filter((id): id is string => !!id && UUID.test(id))),
+    // The places read on other devices since the last time it asked.
+    said.places ? rest<(AtrilPosition & { book_id: string; synced_at: string })[]>(`positions?select=book_id,section,sentence,fraction,device,updated_at,synced_at&user_id=eq.${dev.user_id}&device=neq.${q(dev.tag)}${said.since.places ? `&synced_at=gt.${q(said.since.places)}` : ''}&order=synced_at.desc&limit=30`) : [],
     open ? kepubMap(dev.user_id, open) : null,
     paces(dev),
     said.words ? words(dev) : undefined,
     said.zone === null ? undefined : summary(dev, said.zone).catch(e => { console.error('kobo: summary', e); return null }),       // the rest never waits for it to work
-    // What the Kobo's own sync would bring: a book or a state changed, one that left, a place read elsewhere.
-    Promise.all([last('books', dev, '&kepub_path=not.is.null'), last('deleted_books', dev), last('positions', dev, `&device=neq.${q(dev.tag)}`)]),
+    // What the Kobo's own sync would bring: a book or a state changed, one that left; for version 1, also a place read elsewhere.
+    Promise.all([last('books', dev, '&kepub_path=not.is.null'), last('deleted_books', dev), ...(said.places ? [] : [last('positions', dev, `&device=neq.${q(dev.tag)}`)])]),
   ])
   const have = new Map(books.map(b => [b.id, b])), notes: string[] = [], done: string[] = [], writes: Promise<unknown>[] = []
   const stale = new Set(books.filter(b => replaced(b)).map(b => b.id))
+  for (const [name, id] of ours) if (!have.has(id)) ours.delete(name)       // none of Atril's, or not this user's
+  const taking = takePlaces(dev, left, ours, places)
 
   // Marks: new rows only. One already there (sent before, or changed or deleted in Atril since) stays as it is, and so does
   // the same one made on another device: two rows for one place would show it twice.
@@ -644,7 +704,7 @@ async function talk(req: Request, dev: Device): Promise<Routed> {
   let whole = 0
   for (const m of said.marks) {
     const id = ours.get(m.book)
-    if (!id || !have.has(id)) { done.push(m.id); continue }          // not one of Atril's books: nothing to keep, ever
+    if (!id) { done.push(m.id); continue }                              // not one of Atril's books: nothing to keep, ever
     const [files, body] = await Promise.all([kepubMap(dev.user_id, id), manifest(dev.user_id, id)])
     if (!files || !body) continue                                       // can't be read now: next time
     const at = highlightFrom(m, files, body)
@@ -656,45 +716,75 @@ async function talk(req: Request, dev: Device): Promise<Routed> {
       deleted: false, created_at: m.made, updated_at: m.made,
     })
   }
+  const place = (h: Rows[number]) => `${h.book_id} ${h.cfi}`
   if (rows.length) {
-    const each = (column: string) => [...new Set(rows.map(r => r[column]))].join(','), place = (h: Rows[number]) => `${h.book_id} ${h.cfi}`
+    const each = (column: string) => [...new Set(rows.map(r => r[column]))].join(',')
     const there = new Set((await rest<Rows>(`highlights?select=book_id,cfi&user_id=eq.${dev.user_id}&deleted=is.false&book_id=in.(${each('book_id')})&section=in.(${each('section')})`)).map(place))
     const all = rows.length
     rows = rows.filter(r => !there.has(place(r)))
     if (rows.length < all) notes.push(`${all - rows.length} already kept`)
   }
   if (rows.length) writes.push(rest('highlights?on_conflict=id', { method: 'POST', prefer: 'resolution=ignore-duplicates', body: JSON.stringify(rows) }))
-  for (const g of said.gone) {
-    writes.push(rest(`highlights?id=eq.${g.id}&user_id=eq.${dev.user_id}`, { method: 'PATCH', body: JSON.stringify({ deleted: true, updated_at: g.when }) }))
-    done.push(g.id)
+  // Taken away: with any other one that was on those very letters, or the page would still show it marked on the other devices.
+  if (said.gone.length) {
+    const when = new Map(said.gone.map(g => [g.id, g.when])), mine = `highlights?user_id=eq.${dev.user_id}&deleted=is.false`
+    const those = await rest<Rows>(`${mine}&select=id,book_id,cfi&id=in.(${said.gone.map(g => g.id).join(',')})`)
+    for (const h of those) writes.push(rest(`${mine}&book_id=eq.${h.book_id}&cfi=eq.${q(h.cfi)}`, { method: 'PATCH', body: JSON.stringify({ deleted: true, updated_at: when.get(h.id) }) }))
+    done.push(...said.gone.map(g => g.id))
   }
 
   // Pages timed one by one: rows with a pace and no time of their own (the time comes in the Kobo's reports, putState).
   const timed = said.read.flatMap(r => {
     done.push(r.id)
     const id = ours.get(r.book)
-    return id && have.has(id) ? [{
+    return id ? [{
       id: r.id, user_id: dev.user_id, book_id: id, kind: 'read', device: dev.tag, device_kind: 'ereader', started_at: r.from, ended_at: r.to,
       seconds: 0, words: 0, pace_words: r.words, pace_seconds: r.seconds, updated_at: r.to,
     }] : []
   })
   if (timed.length) writes.push(rest('reading_sessions?on_conflict=id', { method: 'POST', prefer: 'resolution=ignore-duplicates', body: JSON.stringify(timed) }))
-  await Promise.all(writes)
+  // What it says first, what it is told after: a mark it took away doesn't come back.
+  const [took] = await Promise.all([taking, ...writes])
+  done.push(...took.done); notes.push(...took.notes)
 
-  const pos = open && have.has(open) ? places.get(open) ?? null : null
-  const files = open && stale.has(open) ? await kepubMap(dev.user_id, open) : map
-  const place = pos && files ? elsewhere(files, pos, dev.tag, said.here, said.seen) : null
-  const by = place && pos?.device ? await kindOf(dev, pos.device).catch(() => null) : null
+  // Told by the names it knows them by, and only of books that it has.
+  const files = (book: string) => kepubMap(dev.user_id, book), byKind = (device: string | null) => device ? kindOf(dev, device).catch(() => null) : null
+  const marks = said.places ? await marksFrom(dev, said.since.marks, said.fresh.map(name => ours.get(name)).filter((id): id is string => !!id)) : null
+  const held = await positionsOf(dev, took.refused)                     // as it is now, not as it was before asking
+  const now = [...held.values(), ...moved.filter(p => !held.has(p.book_id) && !took.taken.has(p.book_id))].filter(p => p.device !== dev.tag)
+  const names = marks && await idsWith(dev, [...now, ...marks.rows].map(r => r.book_id)), kids = new Map([...names?.byKid ?? []].map(([kid, id]) => [id, kid]))
+  const its = <T extends { book_id: string }>(rows: T[]) => rows.filter(r => names?.own.has(r.book_id)).map(r => [r, kids.get(r.book_id) ?? r.book_id] as const)
+  const [toldPlaces, toldMarks] = await Promise.all([
+    Promise.all(its(now).map(async ([p, book]) => {
+      const map = await files(p.book_id), at = map && placeForKobo(map, p.section, p.sentence)
+      return at ? [{ book, file: at.location.Source, n: Number(at.location.Value.split('.')[1]), at: new Date(p.updated_at).toISOString(), by: await byKind(p.device) }] : []
+    })).then(l => l.flat()),
+    Promise.all(its((marks?.rows ?? []) as { book_id: string; deleted: boolean }[]).map(async ([h, book]) => markFor(h as unknown as Parameters<typeof markFor>[0], book, h.deleted ? null : await files(h.book_id)))).then(l => l.filter(m => !!m)),
+  ])
+
+  // Version 1: only where the open book is.
+  const pos = open && have.has(open) && !said.places ? places.get(open) ?? null : null
+  const pages = pos && open ? stale.has(open) ? await files(open) : map : null
+  const there = pos && pages ? elsewhere(pages, pos, dev.tag, said.here, said.seen) : null
+  const by = there && pos ? await byKind(pos.device) : null
   const update = newest.value && newest.value.n > said.version ? newest.value : null
   behind(lookForPackage())
   if (rows.length) notes.push(`${rows.length} marks${whole ? `, ${whole} by whole sentences` : ''}`)
   if (said.gone.length) notes.push(`${said.gone.length} taken away`)
   if (timed.length) notes.push(`${timed.reduce((n, r) => n + r.pace_words, 0)} words timed`)
   if (sum === null) notes.push('no summary')
-  if (place) notes.push(`place of ${by ?? pos?.device}${place.newer ? '' : ', further on'}: kobo.${place.n} in ${place.file}`)
+  if (there) notes.push(`place of ${by ?? pos?.device}${there.newer ? '' : ', further on'}: kobo.${there.n} in ${there.file}`)
+  for (const p of toldPlaces) notes.push(`told the place of ${p.by}: kobo.${p.n} in ${p.file}`)
+  if (toldMarks.length) notes.push(`told ${toldMarks.length} marks${marks?.more ? ', and more' : ''}`)
   return {
-    res: json({ atril: CONTRACT, done, place: place && { ...place, by }, pace, ...(kept ? { words: kept } : {}), ...(sum ? { summary: sum } : {}), library: news.join('|'), update }),
-    note: `interface ${said.version}${notes.length ? `: ${notes.join('; ')}` : ''}`,
+    res: json({
+      atril: CONTRACT, done, ...(said.places ? {} : { place: there && { ...there, by } }), pace, ...(kept ? { words: kept } : {}), ...(sum ? { summary: sum } : {}), library: news.join('|'), update,
+      ...(marks ? {
+        places: toldPlaces, marks: toldMarks, known: said.fresh.filter(name => !ours.has(name) || marks.known.includes(ours.get(name)!)), more: marks.more,
+        since: { places: upTo(moved[0]?.synced_at ?? said.since.places), marks: marks.since },
+      } : {}),
+    }),
+    note: `interface ${said.version}${notes.length ? `: ${notes.join('; ')}` : ''}`.slice(0, 1000),
   }
 }
 

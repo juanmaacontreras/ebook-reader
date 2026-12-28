@@ -4,7 +4,8 @@ A temporary account imports the sample book in the real app (headless
 Chromium), which builds and uploads its KEPUB; then this script acts as a Kobo
 against the deployed function (supabase/functions/kobo): initialization, library
 sync, metadata, download, cover, reading-state reports, a place from "another
-device", what our own interface asks (POST atril), removal. Everything the test created is deleted at the end.
+device", what our own interface asks (POST atril, its versions 1 and 2), removal.
+Everything the test created is deleted at the end.
 
     SUPABASE_PAT=... python tools/kobo_e2e.py [--url http://localhost:5173]
 
@@ -296,6 +297,39 @@ def main() -> None:
         check(left == {one["id"]: False, two["id"]: True, off["id"]: False}, "a mark taken off the Kobo goes from Atril; one kept on two devices is there once")
         status, _, _ = http("POST", f"{base}/atril", {"atril": 9}, kobo)
         check(status == 400, "a contract it doesn't know is refused")
+
+        print("kobo: every place and every highlight, both ways (its version 2)")
+
+        def talk2(**more):
+            status_, _, r_ = talk(version=2, **{"places": [], "fresh": [], **more})
+            if status_ != 200:
+                check(False, f"POST atril: {status_}")
+            return r_
+
+        r = talk2(fresh=[bid])
+        came = {m["id"]: m for m in r["marks"]}
+        check(set(came) == {one["id"], off["id"]} and r["known"] == [bid] and not r["more"], "a book whose highlights it never had: all of them come, not the one taken away")
+        check(came[one["id"]]["file"] == fl["p"] and came[one["id"]]["from"] == half and came[one["id"]]["to"] == b1, "…each with its ends as the Kobo names them")
+        since, new = r["since"], uuid4()
+        at = datetime.now(timezone.utc).isoformat()
+        http("POST", f"{URL}/rest/v1/highlights", {"id": new, "book_id": bid, "cfi": s2["sentences"][3]["c"], "section": s2["i"], "text": s2["sentences"][3]["t"], "color": "yellow",
+                                                   "created_at": at, "updated_at": at}, user)
+        r = talk2(since=since)
+        got = next((m for m in r["marks"] if m["id"] == new), {})
+        check((got.get("from"), got.get("to")) == ends(3) and got.get("text") == s2["sentences"][3]["t"], "a highlight made on the phone comes in the next answer")
+        http("PATCH", f"{URL}/rest/v1/highlights?id=eq.{new}", {"deleted": True, "updated_at": later().isoformat()}, user)
+        r = talk2(since=since)
+        check({"id": new, "book": bid, "gone": True} in r["marks"], "…and so does that it was taken away there")
+        phone(None, s2, 4)
+        r = talk2(since=since)
+        there = next((p for p in r["places"] if p["book"] == bid), {})
+        check((there.get("file"), there.get("n"), there.get("by")) == (fl["p"], 5, "phone"), "the phone's place comes, whatever book is open")
+        left = {"book": bid, "file": fl["p"], "n": 3, "when": ts(later())}
+        r = talk2(since=r["since"], places=[left])
+        check(r["done"] == [bid] and [p["n"] for p in r["places"]] == [5] and sql(pos_q)[0]["device"] == "phone-e2e", "read behind it without knowing: refused, and told where the book goes on")
+        r = talk2(since=r["since"], places=[{**left, "seen": there["at"]}])
+        pos = sql(pos_q)[0]
+        check(r["done"] == [bid] and r["places"] == [] and pos["device"].startswith("kobo:") and (pos["section"], pos["sentence"]) == (s2["i"], 2), "«Volver»: he knew, so that place is everyone's")
 
         print("kobo: finished, then removed on the device")
         report("kobo.5.1", 9, "Finished", later(), fl["p"])
