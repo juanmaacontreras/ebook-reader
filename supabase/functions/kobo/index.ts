@@ -90,15 +90,22 @@ async function cached<T>(key: string, ms: number, load: () => Promise<T>): Promi
   return value
 }
 
+// What a book has in the storage. One that couldn't be read is asked for again the next time.
+async function fileOf<T>(key: string, load: () => Promise<T | null>): Promise<T | null> {
+  const value = await cached(key, 10 * 60_000, load)
+  if (value === null) cache.delete(key)
+  return value
+}
+
 async function kepubMap(uid: string, book: string): Promise<KepubMap | null> {
-  return cached(`map:${book}`, 10 * 60_000, async () => {
+  return fileOf(`map:${book}`, async () => {
     const res = await storage(`${uid}/${book}/kepub.json`)
     return res.ok ? await res.json() as KepubMap : null
   })
 }
 
 async function manifest(uid: string, book: string): Promise<Manifest | null> {
-  return cached(`text:${book}`, 10 * 60_000, async () => {
+  return fileOf(`text:${book}`, async () => {
     const res = await storage(`${uid}/${book}/text.json.gz`)
     if (!res.ok || !res.body) return null
     return JSON.parse(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).text()) as Manifest
@@ -658,7 +665,7 @@ const upTo = (last: string | null | undefined) => { const now = new Date(Date.no
 
 // The marks of other devices: what changed since the last time, and all those of the books that it has just got.
 const MOST_MARKS = 400
-async function marksFrom(dev: Device, since: Since | null, fresh: string[]): Promise<{ rows: Rows; since: string; known: string[]; more: boolean }> {
+async function marksFrom(dev: Device, since: Since | null, fresh: string[]): Promise<{ rows: Rows; before: string | null; since: string; fresh: Set<string>; known: string[]; more: boolean }> {
   const mine = `highlights?select=id,book_id,cfi,text,note,section,deleted,created_at,synced_at&user_id=eq.${dev.user_id}`, at = q(`"${since?.at}"`)
   const [changed, all] = await Promise.all([
     since ? rest<Rows>(`${mine}&${since.id ? `or=(synced_at.gt.${at},and(synced_at.eq.${at},id.gt.${since.id}))` : `synced_at=gt.${q(since.at)}`}&order=synced_at,id&limit=${MOST_MARKS}`) : [],
@@ -668,7 +675,8 @@ async function marksFrom(dev: Device, since: Since | null, fresh: string[]): Pro
   // The last book may have come cut: it goes whole in the next answer.
   const cut = all.length === 1000 && all[0].book_id !== all[999].book_id ? all[999].book_id as string : null
   return {
-    rows: [...all.filter(h => h.book_id !== cut), ...changed.filter(h => !fresh.includes(h.book_id))], known: fresh.filter(id => id !== cut), more: full || !!cut,
+    rows: [...all.filter(h => h.book_id !== cut), ...changed.filter(h => !fresh.includes(h.book_id))], fresh: new Set(fresh), known: fresh.filter(id => id !== cut), more: full || !!cut,
+    before: since && (since.id ? `${since.at}|${since.id}` : since.at),
     since: full ? `${end.synced_at}|${end.id}` : upTo(end?.synced_at ?? since?.at),
   }
 }
@@ -748,7 +756,9 @@ async function talk(req: Request, dev: Device): Promise<Routed> {
   done.push(...took.done); notes.push(...took.notes)
 
   // Told by the names it knows them by, and only of books that it has.
-  const files = (book: string) => kepubMap(dev.user_id, book), byKind = (device: string | null) => device ? kindOf(dev, device).catch(() => null) : null
+  // A book that can't be read now is told about the next time: nothing of it is noted as told.
+  const unread = new Set<string>(), files = async (book: string) => { const m = await kepubMap(dev.user_id, book); if (!m) unread.add(book); return m }
+  const byKind = (device: string | null) => device ? kindOf(dev, device).catch(() => null) : null
   const marks = said.places ? await marksFrom(dev, said.since.marks, said.fresh.map(name => ours.get(name)).filter((id): id is string => !!id)) : null
   const held = await positionsOf(dev, took.refused)                     // as it is now, not as it was before asking
   const now = [...held.values(), ...moved.filter(p => !held.has(p.book_id) && !took.taken.has(p.book_id))].filter(p => p.device !== dev.tag)
@@ -762,6 +772,7 @@ async function talk(req: Request, dev: Device): Promise<Routed> {
     Promise.all(its((marks?.rows ?? []) as { book_id: string; deleted: boolean }[]).map(async ([h, book]) => markFor(h as unknown as Parameters<typeof markFor>[0], book, h.deleted ? null : await files(h.book_id)))).then(l => l.filter(m => !!m)),
   ])
 
+  const noPlace = now.some(p => unread.has(p.book_id)), noMark = !!marks?.rows.some(h => !h.deleted && unread.has(h.book_id) && !marks.fresh.has(h.book_id))
   // Version 1: only where the open book is.
   const pos = open && have.has(open) && !said.places ? places.get(open) ?? null : null
   const pages = pos && open ? stale.has(open) ? await files(open) : map : null
@@ -780,8 +791,8 @@ async function talk(req: Request, dev: Device): Promise<Routed> {
     res: json({
       atril: CONTRACT, done, ...(said.places ? {} : { place: there && { ...there, by } }), pace, ...(kept ? { words: kept } : {}), ...(sum ? { summary: sum } : {}), library: news.join('|'), update,
       ...(marks ? {
-        places: toldPlaces, marks: toldMarks, known: said.fresh.filter(name => !ours.has(name) || marks.known.includes(ours.get(name)!)), more: marks.more,
-        since: { places: upTo(moved[0]?.synced_at ?? said.since.places), marks: marks.since },
+        places: toldPlaces, marks: toldMarks, known: said.fresh.filter(name => !ours.has(name) || (marks.known.includes(ours.get(name)!) && !unread.has(ours.get(name)!))), more: marks.more && !noMark,
+        since: { places: noPlace ? said.since.places : upTo(moved[0]?.synced_at ?? said.since.places), marks: noMark ? marks.before : marks.since },
       } : {}),
     }),
     note: `interface ${said.version}${notes.length ? `: ${notes.join('; ')}` : ''}`.slice(0, 1000),

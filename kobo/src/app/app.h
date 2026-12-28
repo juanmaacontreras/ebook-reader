@@ -4,6 +4,7 @@
 #pragma once
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include "../atril/pace.h"
 #include "../atril/talk.h"
 #include "../nickel/letters.h"
@@ -113,7 +114,7 @@ private:
     void *lamp;                                            // Nickel's light
     Stopwatch opening;                                     // since a book was touched
     bool ours, barOpen, following, refreshing, taking, stale, swallow; int minute;        // ours: the shelf is what shows; following: a link; refreshing: the shelf is about to be read again; taking: the page's image is being made; stale: it has to be; swallow: this finger isn't for the page
-    bool talking, again, behind; int tries; QString bringing, askedFor; Stopwatch answered; QPointer<QWidget> resume;       // behind: Kobo's own sync has something to bring; tries: left for a Wi-Fi that has just come; bringing: what the sync that runs is to bring; askedFor, answered: the book of the last talk and how long ago it was
+    bool talking, again, behind; int tries; QString bringing, askedFor; QSet<QString> refused; Stopwatch answered; QPointer<QWidget> resume;       // behind: Kobo's own sync has something to bring; tries: left for a Wi-Fi that has just come; refused: what Atril was told and couldn't take; bringing: what the sync that runs is to bring; askedFor, answered: the book of the last talk and how long ago it was
     bool ready, touched, moved, away, wasFinished; int atFile, atPage, trip, leaves; Way spot; QString turnedAt, offered; ui::Act arriving;       // ready: its page is there; touched: he turned a page since the book was opened or the Kobo woke up; moved: since its place was last noted; away: the way back is to where one was here, before going where another device was; atFile, atPage: the page that shows, spot: where it begins, turnedAt: since when; leaves: turned in all; offered: the place that was offered; arriving: what to do once at the place read elsewhere
     QList<Coming> found; bool keeping; QVariantMap keptUpTo; QStringList keptOf; bool keepMore, keptHere, marksDue; int rounds;       // keeping: they are being found and written; the rest, what to note once they are all there
     atril::Pace pace; QSharedPointer<Words> chapter;       // how fast he reads, by the text of the chapter that is open

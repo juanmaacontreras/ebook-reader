@@ -23,7 +23,7 @@ static QString today() { return QDate::currentDate().toString(Qt::ISODate); }
 // Kobo only says that there is internet after a test of its own, which it doesn't do when the Wi-Fi came back by itself. Being
 // connected is enough here: the request is the test.
 static bool online() { return N.wireless && N.connected && nickel::wifiOn() && N.connected(N.wireless()); }
-static const int OURS_NOW = QString(VERSION).toInt();
+static const int OURS_NOW = QString(VERSION).toInt(), MARKS = 100;           // MARKS: in one request
 static const char *iconOf(const QString &device) { return device == "tablet" ? "tablet" : device == "pc" ? "screen" : "phone"; }
 
 // --- what goes up ------------------------------------------------------------------------------------------------------------
@@ -40,7 +40,7 @@ static QVector<atril::Mark> marksToSend() {
         atril::Mark m; m.id = q.value(0).toString(); m.book = q.value(1).toString(); if (!atril::isBook(m.id) || !atril::isBook(m.book) || sent.contains(shortId(m.id))) return;
         if (!pieceIn(q.value(6).toString(), &m.n, &m.m) || !pieceIn(q.value(8).toString(), &m.n2, &m.m2)) return;
         QString text = q.value(3).toString(); int first = 0, last = text.size(); while (first < last && text[first].isSpace()) first++; while (last > first && text[last - 1].isSpace()) last--;
-        m.file = q.value(2).toString(); m.text = text.mid(first, last - first); m.note = q.value(4).toString(); m.made = q.value(5).toString(); if (!m.made.endsWith('Z')) m.made += 'Z';
+        m.file = q.value(2).toString(); m.text = text.mid(first, last - first); m.note = q.value(4).toString(); m.made = q.value(5).toString(); if (m.made.isEmpty()) m.made = stamp(QDateTime::currentDateTime()); else if (!m.made.endsWith('Z')) m.made += 'Z';
         m.at = q.value(7).toInt() + first; m.at2 = q.value(9).toInt() - (text.size() - last); if (!m.text.isEmpty()) l << m;       // Kobo takes the blank before a word along
     });
     return l;
@@ -61,7 +61,14 @@ public:
     }
 };
 
-bool App::pending() const { return !store::get("places").toMap().isEmpty() || !store::get("gone").toList().isEmpty() || !store::get("read").toList().isEmpty() || !marksToSend().isEmpty(); }
+static QString nameOf(const QVariantMap &m) { return m.contains("id") ? m["id"].toString() : m["book"].toString() + m["when"].toString(); }       // a place is another one each time
+
+// What Atril was told and couldn't take goes again with the next request, but it is no reason for one, nor for the Wi-Fi.
+bool App::pending() const {
+    foreach (const QVariant &v, store::get("places").toMap().values() + store::get("gone").toList() + store::get("read").toList()) if (!refused.contains(nameOf(v.toMap()))) return true;
+    foreach (const atril::Mark &m, marksToSend()) if (!refused.contains(m.id)) return true;
+    return false;
+}
 
 // `news`: there is something to say or he asked for it; otherwise once every few seconds is enough.
 void App::talk(bool news) {
@@ -69,7 +76,7 @@ void App::talk(bool news) {
     if (!news && askedFor == bookId && answered.isValid() && answered.elapsed() < 5000) return;
     if ((rest != Awake && (rest != Asleep || !news)) || !online() || !atril::linked()) { heard(atril::Answer(), atril::Talk()); return; }
     talking = true; again = false; Packer *p = new Packer; atril::Talk &t = p->talk; t.version = OURS_NOW;
-    QVector<atril::Mark> marks = marksToSend(); t.marks = marks.mid(0, 100); again = marks.size() > 100; t.gone = store::get("gone").toList(); t.read = store::get("read").toList(); t.words = store::get("wordsAsked").toString() != today();
+    t.marks = marksToSend().mid(0, MARKS); t.gone = store::get("gone").toList(); t.read = store::get("read").toList(); t.words = store::get("wordsAsked").toString() != today();
     t.places = store::get("places").toMap().values(); t.since = store::get("since").toMap(); if (!keeping) t.fresh = fresh();
     // The summary: each time it is on the screen, and now and then for when there is no Wi-Fi.
     QDateTime now = QDateTime::currentDateTime(); t.summary = (ours && where == SUMMARY) || now.toMSecsSinceEpoch() - store::get("summary").toMap()["asked"].toLongLong() > 3600000; t.zone = now.offsetFromUtc() / 60;
@@ -103,8 +110,9 @@ static void without(const char *key, const QStringList &done) {
 void App::heard(const atril::Answer &a, const atril::Talk &said) {
     if (a.ok) {
         store::Together once; without("gone", a.done); without("read", a.done); QStringList sent = store::get("sent").toStringList(); int had = sent.size();
-        foreach (const atril::Mark &m, said.marks) if (a.done.contains(m.id)) sent << shortId(m.id);
-        if (sent.size() != had) store::set("sent", sent);
+        foreach (const atril::Mark &m, said.marks) if (a.done.contains(m.id)) sent << shortId(m.id); else refused << m.id;
+        foreach (const QVariant &v, said.gone + said.read + said.places) { QVariantMap m = v.toMap(); if (!a.done.contains(m[m.contains("id") ? "id" : "book"].toString())) refused << nameOf(m); }
+        if (sent.size() != had) { store::set("sent", sent); again = again || said.marks.size() == MARKS; }
         if (a.toldWords) { store::set("wordsElsewhere", a.words); store::set("wordsAsked", today()); }
         if (!a.summary.isEmpty()) { QVariantMap s = a.summary; s["asked"] = QDateTime::currentMSecsSinceEpoch(); store::set("summary", s); if (ours && where == SUMMARY && rest == Awake) drawSummary(); }
         QVariantMap pace; foreach (const QString &l, a.pace.keys()) pace[l] = a.pace[l];
