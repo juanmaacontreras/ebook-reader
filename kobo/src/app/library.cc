@@ -54,7 +54,7 @@ QVector<ui::Book> books() {
 static QString pictureFor(const QString &book) {
     QString id; ask("SELECT ImageId FROM content WHERE ContentID = ? AND ContentType = '6'", QVariantList() << book, [&id](QSqlQuery &q) { id = q.value(0).toString(); });
     if (id.isEmpty()) return QString();
-    quint32 h = 0; foreach (char c, id.toUtf8()) { h = (h << 4) + uchar(c); h ^= (h & 0xf0000000) >> 23; h &= 0x0fffffff; }
+    quint32 h = 0; foreach (QChar c, id) { h = (h << 4) + c.unicode(); h ^= (h & 0xf0000000) >> 23; h &= 0x0fffffff; }      // by letters, not bytes: an accent is one
     QDir d(QString("%1/.kobo-images/%2/%3").arg(ROOT).arg(h & 0xff).arg((h >> 8) & 0xff)); QString best; qint64 size = 0;
     foreach (const QFileInfo &f, d.entryInfoList(QDir::Files)) if (f.fileName().startsWith(id + " - ") && f.size() > size) { size = f.size(); best = f.filePath(); }
     return best;
