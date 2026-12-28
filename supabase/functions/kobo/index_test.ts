@@ -255,6 +255,16 @@ Deno.test('a book that can\'t be read now: nothing of it is taken for told, and 
   fake.files.delete(file); fake.tables.highlights = []; fake.tables.positions = []; for (const t of ['books', 'kobo_books']) fake.tables[t] = rows(t).filter(r => (r.book_id ?? r.id) !== NEW)
 })
 
+Deno.test('hundreds of marks at once read their book once', async () => {
+  const MANY = '5b74b453-a0c0-4162-93d4-657585950515', file = `${USER}/${MANY}/kepub.json`
+  fake.add('books', book({ id: MANY, title: 'Cuarto', kepub_path: `${USER}/${MANY}/book.kepub.epub` })); fake.add('kobo_books', { device_id: DEVICE, book_id: MANY, removed: false, told: [] })
+  fake.files.set(file, fake.files.get(`${USER}/${BOOK}/kepub.json`)!); fake.reads = []
+  for (let n = 2000; n < 2300; n++) fake.add('highlights', { id: id(n), user_id: USER, book_id: MANY, text: 'Fin', note: null, color: 'blue', section: 2, cfi: 'epubcfi(/6/6!/4/4,/1:0,/1:3)', deleted: false, created_at: T(1), updated_at: T(1) })
+  const a = await say({ fresh: [MANY] })
+  assertEquals([a.marks.length, a.known, fake.reads.filter(f => f === file).length], [300, [MANY], 1])
+  fake.files.delete(file); fake.tables.highlights = []; for (const t of ['books', 'kobo_books']) fake.tables[t] = rows(t).filter(r => (r.book_id ?? r.id) !== MANY)
+})
+
 Deno.test('a state chosen by hand is every device\'s: the last one chosen', async () => {
   const b = rows('books').find(b => b.id === BOOK)!, was = { ...b }, places = [...rows('positions')], at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
   const chose = async (state: string, when: string, since: object = {}) => (await talk({ version: 2, places: [], since, states: [{ book: BOOK, state, when }] })).body

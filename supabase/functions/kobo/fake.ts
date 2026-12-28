@@ -9,6 +9,7 @@ export class Fake {
   tables: Record<string, Row[]> = {}
   files = new Map<string, Uint8Array>()        // Storage: "<user>/<book>/kepub.json"
   asked: string[] = []                         // what came from outside Supabase: the store's requests
+  reads: string[] = []                         // each time that a file was read
   outside: (url: string, init?: RequestInit) => Response | null = () => null
   private clock = 0
 
@@ -25,7 +26,7 @@ export class Fake {
     if (u.origin !== new URL(this.base).origin) { this.asked.push(url); return this.outside(url, init) ?? new Response('', { status: 404 }) }
     const [, , , name, rpc] = u.pathname.split('/')
     if (u.pathname.startsWith('/storage/v1/object/library/')) {
-      const f = this.files.get(decodeURIComponent(u.pathname.slice('/storage/v1/object/library/'.length)))
+      const name = decodeURIComponent(u.pathname.slice('/storage/v1/object/library/'.length)), f = this.files.get(name); this.reads.push(name)
       return f ? new Response(f as BodyInit, { headers: { 'content-length': String(f.length) } }) : new Response('', { status: 404 })
     }
     if (name === 'rpc') return Response.json(rpc === 'kobo_kepub_sizes' ? [...this.files].filter(([p]) => p.endsWith('/book.kepub.epub')).map(([p, f]) => ({ book_id: p.split('/')[1], bytes: f.length })) : [])

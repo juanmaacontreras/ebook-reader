@@ -79,23 +79,21 @@ function storage(path: string): Promise<Response> {
 
 const q = encodeURIComponent
 
-// Small per-instance caches: a sync touches the same few books many times.
-const cache = new Map<string, { at: number; value: unknown }>()
-async function cached<T>(key: string, ms: number, load: () => Promise<T>): Promise<T> {
+// Small per-instance caches: a sync touches the same few books many times, and often at once (hundreds of highlights of ten
+// books). What is on its way is shared; what failed is asked for again the next time.
+const cache = new Map<string, { at: number; value: Promise<unknown> }>()
+function cached<T>(key: string, ms: number, load: () => Promise<T>, good: (value: T) => boolean = () => true): Promise<T> {
   const hit = cache.get(key)
-  if (hit && Date.now() - hit.at < ms) return hit.value as T
-  const value = await load()
+  if (hit && Date.now() - hit.at < ms) return hit.value as Promise<T>
   if (cache.size > 40) cache.clear()
+  const value = load(), forget = () => { if (cache.get(key)?.value === value) cache.delete(key) }
   cache.set(key, { at: Date.now(), value })
+  value.then(v => { if (!good(v)) forget() }, forget)
   return value
 }
 
-// What a book has in the storage. One that couldn't be read is asked for again the next time.
-async function fileOf<T>(key: string, load: () => Promise<T | null>): Promise<T | null> {
-  const value = await cached(key, 10 * 60_000, load)
-  if (value === null) cache.delete(key)
-  return value
-}
+// What a book has in the storage: null when it can't be read now.
+const fileOf = <T>(key: string, load: () => Promise<T | null>): Promise<T | null> => cached(key, 10 * 60_000, load, v => v !== null)
 
 async function kepubMap(uid: string, book: string): Promise<KepubMap | null> {
   return fileOf(`map:${book}`, async () => {
@@ -814,7 +812,8 @@ async function talk(req: Request, dev: Device): Promise<Routed> {
   if (sum === null) notes.push('no summary')
   if (there) notes.push(`place of ${by ?? pos?.device}${there.newer ? '' : ', further on'}: kobo.${there.n} in ${there.file}`)
   for (const p of toldPlaces) notes.push(`told the place of ${p.by}: kobo.${p.n} in ${p.file}`)
-  if (toldMarks.length) notes.push(`told ${toldMarks.length} marks${marks?.more ? ', and more' : ''}`)
+  if (toldMarks.length) notes.push(`told ${toldMarks.length} marks of ${new Set(toldMarks.map(m => m.book)).size} books${marks?.more ? ', and more' : ''}`)
+  if (unread.size) notes.push(`${unread.size} books could not be read now`)
   return {
     res: json({
       atril: CONTRACT, done, ...(said.places ? {} : { place: there && { ...there, by } }), pace, ...(kept ? { words: kept } : {}), ...(sum ? { summary: sum } : {}), library: news.join('|'), update,
