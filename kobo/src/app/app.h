@@ -91,7 +91,7 @@ private:
     void drawPicture(bool fast = false);
 
     // atril.cc
-    void talk(bool news = false); void heard(const atril::Answer &a, const atril::Talk &said); void sendNow(); bool pending() const;       // pending: something was done here that Atril doesn't know
+    void talk(bool news = false); void heard(const atril::Answer &a, const atril::Talk &said); void askNames(const QString &library); void askName(const QStringList &ids, const QString &library); void sendNow(); bool pending() const;       // pending: something was done here that Atril doesn't know
     void notePlace(const Way &w); void stay(const Way &w); void saw(const QString &at); Way leftAt() const;       // stay: he chose this page, for every device; saw: he knows of that place of another one; leftAt: where the open book was left here
     bool heardPlaces(const atril::Answer &a, const atril::Talk &said); bool goOn(); void follow(const QString &by, const QString &at, int wait); void arrived(); bool shows(const Way &w) const;      // goOn: true, on its way to where the book was left elsewhere; shows: that place is on this page
     void chose(const QString &id, int state); void heardStates(const atril::Answer &a, const atril::Talk &said); void upTo(const atril::Answer &a, const QString &what);
@@ -119,6 +119,6 @@ private:
     bool ours, barOpen, following, refreshing, taking, stale, swallow; int minute, lines;        // ours: the shelf is what shows; following: a link; refreshing: the shelf is about to be read again; taking: the page's image is being made; stale: it has to be; swallow: this finger isn't for the page
     bool talking, again, behind; int tries; QString bringing, askedFor; QSet<QString> refused; Stopwatch answered; QPointer<QWidget> resume;       // behind: Kobo's own sync has something to bring; tries: left for a Wi-Fi that has just come; refused: what Atril was told and couldn't take; bringing: what the sync that runs is to bring; askedFor, answered: the book of the last talk and how long ago it was
     bool ready, touched, moved, away; int atFile, atPage, trip; Way spot; QString turnedAt, offered; ui::Act arriving;       // ready: its page is there; touched: he turned a page since the book was opened or the Kobo woke up; moved: since its place was last noted; away: the way back is to where one was here, before going where another device was; atFile, atPage: the page that shows, spot: where it begins, turnedAt: since when; offered: the place that was offered; arriving: what to do once at the place read elsewhere
-    QList<Coming> found; bool keeping; QVariantMap keptUpTo; QStringList keptOf; bool keepMore, keptHere, marksDue; int rounds;       // keeping: they are being found and written; the rest, what to note once they are all there
+    QList<Coming> found; bool keeping; QVariantMap keptUpTo; QStringList keptOf; bool keepMore, keptHere, marksDue, naming; int rounds; QHash<QString, int> nameless;       // keeping: they are being found and written; the rest, what to note once they are all there
     atril::Pace pace; QSharedPointer<Words> chapter;       // how fast he reads, by the text of the chapter that is open
 };

@@ -34,7 +34,7 @@ static bool nextWord(ui::Rest *r) {
     QVector<Marked> l; QVariantMap known = store::get("words").toMap();
     library::ask("SELECT b.Text, b.VolumeID, v.Title, b.ContentID FROM Bookmark b JOIN content v ON v.ContentID = b.VolumeID AND v.ContentType = '6' WHERE b.Type = 'highlight' AND b.Text IS NOT NULL AND " + library::SEEN, QVariantList(), [&l](QSqlQuery &q) {
         static const QRegularExpression EDGES("^\\W+|\\W+$", QRegularExpression::UseUnicodePropertiesOption);
-        Marked m; m.text = q.value(0).toString().remove(EDGES); m.book = q.value(1).toString(); m.title = q.value(2).toString().trimmed(); m.file = q.value(3).toString(); if (isWord(m.text)) l << m;
+        Marked m; m.text = q.value(0).toString().remove(EDGES); m.book = q.value(1).toString(); m.title = library::titleOf(m.book, q.value(2).toString()); m.file = q.value(3).toString(); if (isWord(m.text)) l << m;
     });
     // And the ones kept on other devices (atril.cc).
     foreach (const QVariant &v, store::get("wordsElsewhere").toList()) {

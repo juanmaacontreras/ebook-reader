@@ -137,6 +137,9 @@ What it remembers, in `atril.json`: `places` (not told yet), `left` (the last pa
   It sometimes sends the same reading report twice at once: `putState` names the session by its content, so it counts once.
 - **Covers**: `.kobo-images/<h & 0xff>/<(h >> 8) & 0xff>/<ImageId> - N3_*.parsed`, with `h` = Qt 4's `qHash` over the id's UTF-16 letters
   (not its bytes: file names with accents).
+- **Names**: a book keeps the title and the author that came with it. Renamed in Atril, the sync says so and Kobo doesn't take it, so
+  `App::askNames` asks the function for each one (`v1/library/<id>/metadata`, what Kobo's shop would answer): all of them once, and
+  those not finished again when something changed in his library. Only our interface shows them; Kobo's own keeps the old ones.
 - **Minutes**: `content.TimeSpentReading` is in seconds; Kobo reports whole minutes. A book just synced and never opened has
   `DateLastRead` = `DateCreated`.
 - **Highlights**: `Bookmark.Text` may begin with a blank, `DateCreated` has no zone. One that takes a whole paragraph may end

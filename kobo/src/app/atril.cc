@@ -123,6 +123,7 @@ void App::heard(const atril::Answer &a, const atril::Talk &said) {
         behind = heardPlaces(a, said) || behind || (!a.library.isEmpty() && a.library != store::get("library").toString());
         if (behind && rest == Awake && !syncing && N.sync && N.syncer) { behind = false; bringing = a.library; N.sync(N.syncer()); }
     }
+    if (a.ok && rest == Awake && !a.library.isEmpty()) askNames(a.library);
     if (book && ready && rest == Awake && !goOn() && !again) reveal();
     if (resume) {                                          // Kobo's own question about it: answered by ours, unless there is no Atril to ask
         QPointer<QWidget> d = resume; resume = 0;
@@ -134,6 +135,26 @@ void App::heard(const atril::Answer &a, const atril::Talk &said) {
     }
     if (again && a.ok) { again = false; talk(true); return; }
     again = false; if (a.ok && rest == Asleep && N.wifiOver) later(this, 4000, [this]() { if (rest == Asleep && !talking && !keeping && !syncing) N.wifiOver(N.power()); });
+}
+
+// --- the names ------------------------------------------------------------------------------------------------------------------------
+
+// A book is called here what he calls it in Atril. Kobo keeps the name that came with the file, whatever it is told later, so each
+// one is asked for once; and those he hasn't finished, again when something changed in his library.
+void App::askNames(const QString &library) {
+    if (naming) return;
+    QVariantMap names = store::get("names").toMap(); bool changed = library != store::get("namesOf").toString(); QStringList ids;
+    foreach (const Book &b, library::books()) if (atril::isBook(b.id) && nameless.value(b.id) < 3 && (!names.contains(b.id) || (changed && b.state != Finished))) ids << b.id;
+    naming = true; askName(ids, library);
+}
+void App::askName(const QStringList &ids, const QString &library) {
+    if (ids.isEmpty()) { naming = false; if (library != store::get("namesOf").toString()) store::set("namesOf", library); return; }
+    atril::get(this, "v1/library/" + ids[0] + "/metadata", 20, [this, ids, library](bool ok, const QByteArray &body) {
+        atril::Name its = atril::nameIn(body); if (!ok || its.title.isEmpty()) { nameless[ids[0]]++; naming = false; return; }       // the next time that he and Atril talk
+        QVariantMap names = store::get("names").toMap(), n; n["title"] = its.title; n["author"] = its.author;
+        if (names.value(ids[0]).toMap() != n) { names[ids[0]] = n; store::set("names", names); libraryChanged(); }
+        askName(ids.mid(1), library);
+    });
 }
 
 // --- the place -----------------------------------------------------------------------------------------------------------------------
