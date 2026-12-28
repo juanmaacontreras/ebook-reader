@@ -1,0 +1,31 @@
+{
+  "request": {
+    "atril": 1,
+    "version": 1,
+    "book": "0c2f6f0e-5a7b-4c1d-9e8f-102030405060",
+    "here": { "file": "OEBPS/Text/cap1.xhtml", "n": 2, "when": "2026-12-28T14:03:00Z" },
+    "seen": "2026-12-27T20:10:05.123Z",
+    "words": true,
+    "marks": [
+      {
+        "id": "4b1c7a52-9d0e-4f6b-8a3c-2d5e6f708192", "book": "0c2f6f0e-5a7b-4c1d-9e8f-102030405060", "file": "OEBPS/Text/cap1.xhtml", "text": "patibulario", "note": "",
+        "made": "2026-12-28T14:01:00Z", "n": 1, "n2": 1, "from": "/4/2/6/3:13", "to": "/4/2/6/3:24", "start": "/4/2/6/1:10", "start2": "/4/2/6/1:10"
+      },
+      {
+        "id": "5c2d8b63-ae1f-4a7c-9b4d-3e6f70819203", "book": "0c2f6f0e-5a7b-4c1d-9e8f-102030405060", "file": "OEBPS/Text/cap1.xhtml", "text": "Nadie lo saludó. Pasó", "note": "el conde",
+        "made": "2026-12-28T14:02:00Z", "n": 2, "n2": 3, "from": "/4/2/6/3:26", "to": "/4/2/8/1:4", "start": "/4/2/6/3:26", "start2": "/4/2/8/1:0"
+      }
+    ],
+    "gone": [{ "id": "6d3e9c74-bf20-4b8d-8c5e-4f7081920314", "when": "2026-12-28T14:02:30Z" }],
+    "read": [{ "id": "7e4fad85-c031-4c9e-9d6f-508192031425", "book": "0c2f6f0e-5a7b-4c1d-9e8f-102030405060", "from": "2026-12-28T13:40:00Z", "to": "2026-12-28T14:03:00Z", "words": 4210, "seconds": 1263 }]
+  },
+  "answer": {
+    "atril": 1,
+    "done": ["4b1c7a52-9d0e-4f6b-8a3c-2d5e6f708192", "5c2d8b63-ae1f-4a7c-9b4d-3e6f70819203", "6d3e9c74-bf20-4b8d-8c5e-4f7081920314", "7e4fad85-c031-4c9e-9d6f-508192031425"],
+    "place": { "file": "OEBPS/Text/cap2.xhtml", "n": 2, "at": "2026-12-28T14:30:00.000Z", "newer": true, "by": "phone" },
+    "pace": { "es": 199, "en": 174 },
+    "words": [{ "text": "sotavento", "book": "1d30701f-6b8c-4d2e-8f90-213141516171", "title": "Moby Dick", "chapter": "Capítulo 3" }],
+    "library": "2026-12-28T14:29:58.1+00:00||2026-12-28T14:30:00+00:00",
+    "update": { "n": 2, "what": "Índice más claro", "size": 812345, "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" }
+  }
+}

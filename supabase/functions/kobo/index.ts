@@ -12,6 +12,11 @@
 //   GET  download/<id>            the KEPUB
 //   GET  <id>/<w>/<h>/.../image.jpg  the cover
 //
+// And for Atril's own interface on the Kobo (kobo/, optional), which Kobo's program knows nothing of:
+//
+//   POST atril                    all it and Atril have to tell each other (addon.ts)
+//   GET  atril/package            its newest version, from this repo's last release
+//
 // Sign-in, dictionaries and highlights ("reading services") stay Kobo's.
 // Deployed with verify_jwt off (the device sends no Supabase token); the token
 // in the path is the credential, kept hashed in kobo_devices. This is the one
@@ -22,6 +27,9 @@
 // Speed: every request reads what it needs in one go (parallel queries), then
 // writes in one go; a device's own lookups are cached in the instance.
 
+import {
+  colorOf, CONTRACT, elsewhere, highlightFrom, PACE_DAYS, type Package, paceOf, readPackage, readTalk, wordsKept,
+} from './addon.ts'
 import {
   type AtrilBook, type AtrilPosition, deviceTime, entitlement, type KepubMap, type KoboState, type Manifest,
   metadata, offerNewer, placeFromKobo, readCursor, readingState, removedEntitlement, replacedOnDevice, samePlace, seriesNumbers, START, startOf, statusChange,
@@ -220,6 +228,14 @@ async function positionsOf(dev: Device, ids: string[]): Promise<Map<string, Atri
 
 function json(body: unknown, status = 200, extra: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...extra } })
+}
+
+// Work to finish after answering: at once where Supabase can wait for it, else before.
+function behind(work: Promise<unknown>): Promise<unknown> | void {
+  // @ts-ignore EdgeRuntime exists on Supabase.
+  if (typeof EdgeRuntime === 'undefined') return work
+  // @ts-ignore the same
+  EdgeRuntime.waitUntil(work)
 }
 
 // ---- Initialization ---------------------------------------------------------------
@@ -538,6 +554,124 @@ async function cover(dev: Device, id: string): Promise<Response> {
   return new Response(res.body, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=86400' } })
 }
 
+// ---- Atril's own interface on the Kobo ------------------------------------------------
+
+const RELEASE = 'https://github.com/juanmaacontreras/ebook-reader/releases/latest/download'
+
+// Asked for behind an answer, or by the call that keeps this warm: it must not make the Kobo wait.
+let newest: { at: number; value: Package | null } = { at: 0, value: null }
+async function lookForPackage(): Promise<void> {
+  if (Date.now() - newest.at < 60 * 60_000) return
+  newest = { ...newest, at: Date.now() }
+  const res = await fetch(`${RELEASE}/kobo.json`, { signal: AbortSignal.timeout(10_000) }).catch(() => null)
+  if (res?.ok) newest.value = readPackage(await res.json().catch(() => null))
+  else await res?.body?.cancel()
+}
+
+// deno-lint-ignore no-explicit-any
+type Rows = any[]
+const last = (table: string, dev: Device, more = '') =>
+  rest<{ synced_at: string }[]>(`${table}?select=synced_at&user_id=eq.${dev.user_id}${more}&order=synced_at.desc&limit=1`).then(r => r[0]?.synced_at ?? '')
+
+// What kind of device a place comes from, by the sessions it reported.
+const kindOf = (dev: Device, device: string) => cached(`kind:${dev.user_id}:${device}`, 60 * 60_000, async () =>
+  (await rest<{ device_kind: string | null }[]>(`reading_sessions?select=device_kind&user_id=eq.${dev.user_id}&device=eq.${q(device)}&device_kind=not.is.null&order=started_at.desc&limit=1`))[0]?.device_kind ?? null)
+
+const paces = (dev: Device) => cached(`pace:${dev.user_id}`, 10 * 60_000, async () => {
+  const since = new Date(Date.now() - PACE_DAYS * 864e5).toISOString()
+  const [rows, books] = await Promise.all([
+    rest<Rows>(`reading_sessions?select=book_id,pace_words,pace_seconds&user_id=eq.${dev.user_id}&kind=eq.read&pace_seconds=gt.0&started_at=gt.${q(since)}&order=started_at.desc&limit=1000`),
+    rest<Rows>(`books?select=id,language&user_id=eq.${dev.user_id}`),
+  ])
+  return paceOf(rows, new Map(books.map(b => [b.id, b.language])))
+})
+
+async function words(dev: Device) {
+  const [rows, books] = await Promise.all([
+    rest<Rows>(`highlights?select=book_id,text,chapter&user_id=eq.${dev.user_id}&deleted=is.false&color=eq.blue&order=updated_at.desc&limit=300`),
+    rest<Rows>(`books?select=id,title&user_id=eq.${dev.user_id}`),
+  ])
+  return wordsKept(rows, new Map(books.map(b => [b.id, b.title])))
+}
+
+async function talk(req: Request, dev: Device): Promise<Routed> {
+  const said = readTalk(await req.json().catch(() => null))
+  if (!said) return { res: json({ error: 'not understood' }, 400), note: 'not understood' }
+  // The books by the ids this device knows them by (`kid`): ours, and only the ones of this user.
+  const named = [...new Set([said.book, ...said.marks.map(m => m.book), ...said.read.map(r => r.book)].filter((id): id is string => !!id))]
+  const ours = new Map((await Promise.all(named.map(async id => [id, await bookId(dev, id)] as const))).filter((x): x is [string, string] => !!x[1]))
+  const ids = [...new Set(ours.values())].filter(id => UUID.test(id)), open = said.book ? ours.get(said.book) ?? null : null
+  const [books, places, map, pace, kept, news] = await Promise.all([
+    ids.length ? rest<{ id: string; sha256: string | null }[]>(`books?select=id,sha256&user_id=eq.${dev.user_id}&kepub_path=not.is.null&id=in.(${ids.join(',')})`) : [],
+    open ? positionsOf(dev, [open]) : new Map<string, AtrilPosition>(),
+    open ? kepubMap(dev.user_id, open) : null,
+    paces(dev),
+    said.words ? words(dev) : undefined,
+    // What the Kobo's own sync would bring: a book or a state changed, one that left, a place read elsewhere.
+    Promise.all([last('books', dev, '&kepub_path=not.is.null'), last('deleted_books', dev), last('positions', dev, `&device=neq.${q(dev.tag)}`)]),
+  ])
+  const have = new Map(books.map(b => [b.id, b])), notes: string[] = [], done: string[] = [], writes: Promise<unknown>[] = []
+  const stale = new Set(books.filter(b => replaced(b)).map(b => b.id))
+
+  // Marks: new rows only. One already there (sent before, or changed or deleted in Atril since) stays as it is.
+  const rows: Rows = []
+  let whole = 0
+  for (const m of said.marks) {
+    const id = ours.get(m.book)
+    if (!id || !have.has(id)) { done.push(m.id); continue }          // not one of Atril's books: nothing to keep, ever
+    const [files, body] = await Promise.all([kepubMap(dev.user_id, id), manifest(dev.user_id, id)])
+    if (!files || !body) continue                                       // can't be read now: next time
+    const at = highlightFrom(m, files, body)
+    done.push(m.id)
+    if (!at) { notes.push(`no place for a mark in ${m.file}`); continue }
+    if (!at.exact) whole++
+    rows.push({
+      id: m.id, user_id: dev.user_id, book_id: id, cfi: at.cfi, text: m.text, note: m.note, color: colorOf(m.text), section: at.section, chapter: at.chapter,
+      deleted: false, created_at: m.made, updated_at: m.made,
+    })
+  }
+  if (rows.length) writes.push(rest('highlights?on_conflict=id', { method: 'POST', prefer: 'resolution=ignore-duplicates', body: JSON.stringify(rows) }))
+  for (const g of said.gone) {
+    writes.push(rest(`highlights?id=eq.${g.id}&user_id=eq.${dev.user_id}`, { method: 'PATCH', body: JSON.stringify({ deleted: true, updated_at: g.when }) }))
+    done.push(g.id)
+  }
+
+  // Pages timed one by one: rows with a pace and no time of their own (the time comes in the Kobo's reports, putState).
+  const timed = said.read.flatMap(r => {
+    done.push(r.id)
+    const id = ours.get(r.book)
+    return id && have.has(id) ? [{
+      id: r.id, user_id: dev.user_id, book_id: id, kind: 'read', device: dev.tag, device_kind: 'ereader', started_at: r.from, ended_at: r.to,
+      seconds: 0, words: 0, pace_words: r.words, pace_seconds: r.seconds, updated_at: r.to,
+    }] : []
+  })
+  if (timed.length) writes.push(rest('reading_sessions?on_conflict=id', { method: 'POST', prefer: 'resolution=ignore-duplicates', body: JSON.stringify(timed) }))
+  await Promise.all(writes)
+
+  const pos = open && have.has(open) ? places.get(open) ?? null : null
+  const files = open && stale.has(open) ? await kepubMap(dev.user_id, open) : map
+  const place = pos && files ? elsewhere(files, pos, dev.tag, said.here, said.seen) : null
+  const by = place && pos?.device ? await kindOf(dev, pos.device).catch(() => null) : null
+  const update = newest.value && newest.value.n > said.version ? newest.value : null
+  behind(lookForPackage())
+  if (rows.length) notes.push(`${rows.length} marks${whole ? `, ${whole} by whole sentences` : ''}`)
+  if (said.gone.length) notes.push(`${said.gone.length} taken away`)
+  if (timed.length) notes.push(`${timed.reduce((n, r) => n + r.pace_words, 0)} words timed`)
+  if (place) notes.push(`place of ${by ?? pos?.device}${place.newer ? '' : ', further on'}: kobo.${place.n} in ${place.file}`)
+  return {
+    res: json({ atril: CONTRACT, done, place: place && { ...place, by }, pace, ...(kept ? { words: kept } : {}), library: news.join('|'), update }),
+    note: `interface ${said.version}${notes.length ? `: ${notes.join('; ')}` : ''}`,
+  }
+}
+
+async function koboPackage(): Promise<Response> {
+  const res = await fetch(`${RELEASE}/KoboRoot.tgz`)
+  if (!res.ok || !res.body) return new Response('not found', { status: 404 })
+  const h = new Headers({ 'Content-Type': 'application/gzip' }), size = res.headers.get('content-length')
+  if (size) h.set('Content-Length', size)
+  return new Response(res.body, { headers: h })
+}
+
 // ---- Router -------------------------------------------------------------------------
 
 // A book from Kobo's store (one bought or sampled before): Kobo answers, as before.
@@ -620,6 +754,8 @@ async function route(req: Request, url: URL, dev: Device, path: string, base: st
     return { res: new Response(null, { status: 204 }), note: `removed ${ids.length - kept}` + (kept ? `, ${kept} being sent again: kept` : '') }
   }
   if ((x = /^download\/([^/]+)$/.exec(path))) return { res: await download(dev, x[1]) }
+  if (path === 'atril' && m === 'POST') return await talk(req, dev)
+  if (path === 'atril/package') return { res: await koboPackage() }
   if ((x = /^([0-9a-f-]{36})\/.*image\.jpg$/i.exec(path))) {
     // A cover of a Kobo store book: Kobo's image server.
     const id = await bookId(dev, x[1])
@@ -646,7 +782,7 @@ Deno.serve(async (req: Request) => {
   // starts cold, which the Kobo pays when it opens a book (about 0.9 s against 0.15 s,
   // measured 2026-11-10). One small query so the way to the database is warm too.
   if (rest_ === 'ping') {
-    await rest('kobo_devices?select=id&limit=1').catch(() => null)
+    await Promise.all([rest('kobo_devices?select=id&limit=1').catch(() => null), lookForPackage()])
     return new Response(null, { status: 204 })
   }
   const slash = rest_.indexOf('/')
@@ -681,8 +817,6 @@ Deno.serve(async (req: Request) => {
   }).then(() => rest(`kobo_devices?id=eq.${dev!.id}`, { method: 'PATCH', body: JSON.stringify({ last_seen: new Date().toISOString() }) }))
     .then(() => Math.random() < 0.02 ? rest(`kobo_log?at=lt.${q(new Date(Date.now() - 14 * 864e5).toISOString())}`, { method: 'DELETE' }) : null)
     .catch(e => console.error('kobo: log failed', e))
-  // @ts-ignore EdgeRuntime exists on Supabase: finish the log after answering.
-  if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(logged)
-  else await logged
+  await behind(logged)
   return res
 })

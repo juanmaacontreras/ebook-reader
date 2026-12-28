@@ -1,0 +1,119 @@
+// deno test --allow-env supabase/functions/kobo
+// The whole function against a database in memory (fake.ts): what a Kobo with Atril's interface asks, start to end.
+import { assert, assertEquals } from 'jsr:@std/assert@1'
+import { Fake, serve } from './fake.ts'
+
+const BASE = 'https://atril.test', TOKEN = 'token-de-prueba-0123456789', USER = 'user-1', DEVICE = 'abcdef01-0000-4000-8000-000000000000', TAG = 'kobo:abcdef01'
+const BOOK = '0c2f6f0e-5a7b-4c1d-9e8f-102030405060', OTHER = '1d30701f-6b8c-4d2e-8f90-213141516171', THEIRS = '2e418120-7c9d-4e3f-90a1-324252627282'
+const id = (n: number) => `4b1c7a52-9d0e-4f6b-8a3c-${String(n).padStart(12, '0')}`
+const hex = async (s: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))), b => b.toString(16).padStart(2, '0')).join('')
+const gzip = async (v: unknown) => new Uint8Array(await new Response(new Blob([JSON.stringify(v)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())
+
+const map = { v: 1, files: [{ p: 'OEBPS/c1.xhtml', i: 1, n: 2 }, { p: 'OEBPS/c2.xhtml', i: 2, n: 2 }] }
+const text = { v: 1, lang: 'es', sections: [
+  { i: 1, label: 'Uno', sentences: [{ c: 'epubcfi(/6/4!/4/2,/1:0,/1:30)', t: 'Era un hombre patibulario.' }, { c: 'epubcfi(/6/4!/4/4,/1:0,/1:15)', t: 'Nadie lo saludó.' }] },
+  { i: 2, label: 'Dos', sentences: [{ c: 'epubcfi(/6/6!/4/2,/1:0,/1:14)', t: 'Pasó de largo.' }, { c: 'epubcfi(/6/6!/4/4,/1:0,/1:4)', t: 'Fin.' }] },
+] }
+
+const fake = new Fake(BASE), ask = await serve(fake)
+const book = (more: object) => ({ user_id: USER, title: 'Luz', author: 'A', language: 'es', status: 'reading', added_at: '2026-12-01T00:00:00Z', finished_at: null, updated_at: '2026-12-01T00:00:00Z', kepub_path: `${USER}/x/book.kepub.epub`, sha256: 's1', subject: null, ...more })
+fake.add('kobo_devices', { id: DEVICE, user_id: USER, token_hash: await hex(TOKEN) })
+fake.add('books', book({ id: BOOK })); fake.add('books', book({ id: OTHER, title: 'Moby Dick', language: 'en', kepub_path: null })); fake.add('books', book({ id: THEIRS, user_id: 'user-2' }))
+fake.files.set(`${USER}/${BOOK}/kepub.json`, new TextEncoder().encode(JSON.stringify(map))); fake.files.set(`${USER}/${BOOK}/text.json.gz`, await gzip(text))
+fake.add('kobo_books', { device_id: DEVICE, book_id: BOOK, removed: false, told: [], confirmed_at: '2026-12-02T00:00:00Z' })
+
+// deno-lint-ignore no-explicit-any
+const talk = async (said: object, token = TOKEN): Promise<{ status: number; body: any }> => {
+  const res = await ask(new Request(`${BASE}/functions/v1/kobo/${token}/atril`, { method: 'POST', body: JSON.stringify({ atril: 1, version: 1, ...said }) }))
+  return { status: res.status, body: await res.json() }
+}
+const HOUR_AGO = Date.now() - 3600_000, T = (m: number) => new Date(HOUR_AGO + m * 60_000).toISOString()
+const mark = (n: number, more: object = {}) => ({ id: id(n), book: BOOK, file: 'OEBPS/c1.xhtml', text: 'patibulario', note: '', made: T(1), n: 1, n2: 1, from: '/4/2/1:14', to: '/4/2/1:25', start: '/4/2/1:0', start2: '/4/2/1:0', ...more })
+const rows = (name: string) => fake.table(name)
+
+Deno.test('nobody without a token, nothing without the contract', async () => {
+  assertEquals((await talk({}, 'otro-token-de-prueba-0123456789')).status, 401)
+  assertEquals((await talk({ atril: 9 })).status, 400)
+})
+
+Deno.test('marks made on the Kobo are in Atril once, and never over what was changed there', async () => {
+  const { body } = await talk({ marks: [mark(1), mark(2, { text: 'Era un hombre', from: '/4/2/1:0', to: '/4/2/1:13', note: 'el conde' })] })
+  assertEquals(body.done, [id(1), id(2)])
+  assertEquals(rows('highlights').map(h => [h.id, h.book_id, h.user_id, h.color, h.text, h.note, h.cfi, h.section, h.chapter]), [
+    [id(1), BOOK, USER, 'blue', 'patibulario', null, 'epubcfi(/6/4!/4/2,/1:14,/1:25)', 1, 'Uno'],
+    [id(2), BOOK, USER, 'green', 'Era un hombre', 'el conde', 'epubcfi(/6/4!/4/2,/1:0,/1:13)', 1, 'Uno'],
+  ])
+  Object.assign(rows('highlights')[0], { color: 'orange', note: 'mía', updated_at: T(5) })
+  await talk({ marks: [mark(1)] })
+  assertEquals(rows('highlights').length, 2)
+  assertEquals(rows('highlights')[0].note, 'mía')
+})
+
+Deno.test('taking a mark away on the Kobo takes it away in Atril, unless it was changed there later', async () => {
+  const { body } = await talk({ gone: [{ id: id(2), when: T(10) }, { id: id(1), when: T(2) }, { id: id(9), when: T(10) }] })
+  assertEquals(body.done.length, 3)
+  assertEquals(rows('highlights').map(h => h.deleted), [false, true])
+})
+
+Deno.test("only this user's books and marks", async () => {
+  fake.add('highlights', { id: id(50), user_id: 'user-2', book_id: THEIRS, deleted: false, updated_at: T(0) })
+  const { body } = await talk({ marks: [mark(3, { book: THEIRS }), mark(50)], gone: [{ id: id(50), when: T(20) }], read: [{ id: id(60), book: THEIRS, from: T(0), to: T(5), words: 500, seconds: 200 }] })
+  assertEquals(body.done.length, 4)                             // nothing left to send again
+  assertEquals([rows('highlights').length, rows('highlights')[2].deleted, rows('highlights')[2].book_id, rows('reading_sessions').length], [3, false, THEIRS, 0])
+})
+
+Deno.test('pages timed one by one give the pace, and no time of their own', async () => {
+  const { body } = await talk({ read: [{ id: id(61), book: BOOK, from: T(0), to: T(20), words: 3000, seconds: 900 }] })
+  assertEquals(body.done, [id(61)])
+  const { id: _, user_id: __, synced_at: ___, updated_at: ____, ...r } = rows('reading_sessions')[0]
+  assertEquals(r, { book_id: BOOK, kind: 'read', device: TAG, device_kind: 'ereader', started_at: T(0), ended_at: T(20), seconds: 0, words: 0, pace_words: 3000, pace_seconds: 900 })
+  await talk({ read: [{ id: id(61), book: BOOK, from: T(0), to: T(20), words: 3000, seconds: 900 }] })
+  assertEquals(rows('reading_sessions').length, 1)
+})
+
+Deno.test('the place on the phone comes with the open book, once', async () => {
+  fake.add('reading_sessions', { id: id(70), user_id: USER, book_id: BOOK, kind: 'read', device: 'movil', device_kind: 'phone', started_at: T(29), ended_at: T(30), seconds: 60, words: 100, pace_words: 0, pace_seconds: 0 })
+  fake.add('positions', { book_id: BOOK, user_id: USER, section: 2, sentence: 1, fraction: .9, device: 'movil', updated_at: T(30), cfi: 'x' })
+  const here = { file: 'OEBPS/c1.xhtml', n: 1, when: T(20) }
+  const { body } = await talk({ book: BOOK, here })
+  assertEquals(body.place, { file: 'OEBPS/c2.xhtml', n: 2, at: T(30), newer: true, by: 'phone' })
+  assertEquals((await talk({ book: BOOK, here, seen: body.place.at })).body.place, null)
+  assertEquals((await talk({ here })).body.place, null)       // no book open
+  // Kobo's own report of that place makes it the Kobo's: nothing to tell.
+  const put = await ask(new Request(`${BASE}/functions/v1/kobo/${TOKEN}/v1/library/${BOOK}/state`, { method: 'PUT', body: JSON.stringify({ ReadingStates: [{
+    CurrentBookmark: { LastModified: T(31), ProgressPercent: 95, Location: { Source: 'OEBPS/c2.xhtml', Type: 'KoboSpan', Value: 'kobo.1.1' } }, StatusInfo: { Status: 'Reading', LastModified: T(31) },
+  }] }) }))
+  assertEquals((await put.json()).RequestResult, 'Success')
+  assertEquals([rows('positions')[0].device, rows('positions')[0].sentence], ['movil', 1])     // it hadn't got there: kept
+})
+
+Deno.test('whether the library changed, the words of other books, and no more than asked', async () => {
+  const a = (await talk({})).body
+  assertEquals([a.words, a.done], [undefined, []])
+  assertEquals((await talk({})).body.library, a.library)
+  fake.add('books', book({ id: id(80), title: 'Nuevo' }))
+  assert((await talk({})).body.library !== a.library)
+  fake.add('highlights', { id: id(90), user_id: USER, book_id: OTHER, text: 'sotavento', chapter: 'Capítulo 3', color: 'blue', deleted: false, updated_at: T(0) })
+  assertEquals((await talk({ words: true })).body.words, [{ text: 'sotavento', book: OTHER, title: 'Moby Dick', chapter: 'Capítulo 3' }])
+})
+
+Deno.test('a new version is told to the ones that are behind, and comes from the last release', async () => {
+  const update = { n: 2, what: 'Índice más claro', size: 3, sha256: '9'.repeat(64) }
+  fake.outside = url => url.endsWith('/kobo.json') ? Response.json(update) : url.endsWith('/KoboRoot.tgz') ? new Response('tgz') : null
+  assertEquals((await ask(new Request(`${BASE}/functions/v1/kobo/ping`))).status, 204)
+  // The first requests of these tests had already looked, and found none: an hour before looking again.
+  assertEquals((await talk({})).body.update, null)
+  const real = Date.now; Date.now = () => real() + 2 * 3600_000
+  try {
+    await ask(new Request(`${BASE}/functions/v1/kobo/ping`))
+    assertEquals((await talk({})).body.update, update)
+    assertEquals((await talk({ version: 2 })).body.update, null)
+  } finally { Date.now = real }
+  assertEquals(await (await ask(new Request(`${BASE}/functions/v1/kobo/${TOKEN}/atril/package`))).text(), 'tgz')
+})
+
+Deno.test('the log says what happened, never the token nor the words', () => {
+  const said = JSON.stringify(rows('kobo_log'))
+  assert(said.includes('2 marks') && said.includes('place of phone'))
+  assert(!said.includes(TOKEN) && !said.includes('patibulario'))
+})
