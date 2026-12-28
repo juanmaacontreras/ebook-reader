@@ -62,7 +62,7 @@ const SPREAD_MIN_SESSIONS = 8
 export async function loadStats(): Promise<Stats> {
   const lib = await books.all()
   const bookById = new Map(lib.map(b => [b.id, b]))
-  const all = withEreaderPace((await sessions.all()).filter(s => s.seconds > 0), id => langOf(bookById.get(id ?? '')))
+  const all = withEreaderPace((await sessions.all()).filter(s => s.seconds > 0 || s.pace_seconds > 0), id => langOf(bookById.get(id ?? '')))
   const year = new Date().getFullYear()
   const daily = new Map<string, Split>()
   const hours = Array(24).fill(0) as number[]
@@ -71,6 +71,7 @@ export async function loadStats(): Promise<Stats> {
   const since = Date.now() - PACE.habitualDays * DAY
   const listen = [0, 0]
   for (const s of all) {
+    if (!s.seconds) continue                   // only a speed (the Kobo's timed pages): its time is in other rows
     const start = new Date(s.started_at)
     const k = dayKey(start)
     const d = daily.get(k) ?? { read: 0, listen: 0 }

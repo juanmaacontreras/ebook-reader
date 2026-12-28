@@ -21,13 +21,16 @@
 // that language. A too-slow page also counts at most a few times its normal
 // reading time in the totals.
 //
-// The Kobo can't be timed page by page: it reports its minutes read and its
+// A stock Kobo can't be timed page by page: it reports its minutes read and its
 // place every so often (supabase/functions/kobo), one row per report with no
 // speed. Its speed is worked out here, when reading the rows: reports that
 // follow one another are one block of reading (the minute counter and the
 // place both carry over, so a first "1 min, 0 words" belongs with the next
 // report), and a block counts when it is long enough for the whole minutes to
 // matter little and its speed is believable next to the app's.
+// With Atril's own interface (kobo/) it does time its pages, like the app: that
+// speed comes in rows of its own with no time read (0 seconds), because the
+// minutes are still the Kobo's to tell. Where there is one, no block counts.
 //
 // Listening speed uses the same two columns on 'listen' rows, normalized to
 // the voice at 1×: words heard, and the time they would have taken at 1×
@@ -100,27 +103,31 @@ export async function habitualPace(lang: string, now = Date.now()): Promise<numb
 }
 
 /** The same rows with the Kobo's speed filled in: each block of chained reports
- *  that counts puts its words and time on its first row (see the header). */
+ *  that counts puts its words and time on its first row, unless its pages were
+ *  timed one by one (see the header). */
 export function withEreaderPace<T extends ReadingSession>(rows: T[], lang: (bookId: string | null) => string, now = Date.now()): T[] {
   const isKobo = (x: ReadingSession) => x.kind === 'read' && x.device_kind === 'ereader'
-  // The app's own speed per language: what a Kobo block is compared with.
+  const timed = rows.filter(x => isKobo(x) && x.pace_seconds > 0)
+  // The speed of the timed pages per language: what a Kobo block is compared with.
   const app = new Map<string, [number, number]>()
   for (const x of rows) {
-    if (x.kind !== 'read' || isKobo(x) || !x.pace_seconds || Date.parse(x.started_at) < now - PACE.habitualDays * 86400e3) continue
+    if (x.kind !== 'read' || !x.pace_seconds || Date.parse(x.started_at) < now - PACE.habitualDays * 86400e3) continue
     const a = app.get(lang(x.book_id)) ?? [0, 0]
     app.set(lang(x.book_id), [a[0] + x.pace_words, a[1] + x.pace_seconds])
   }
   const habitual = (l: string) => { const a = app.get(l); return a && a[1] >= PACE.habitualMinSeconds ? a[0] / (a[1] / 60) : null }
 
-  const out = rows.map(x => isKobo(x) ? { ...x, pace_words: 0, pace_seconds: 0 } : x)
+  const blank = (x: ReadingSession) => isKobo(x) && !x.pace_seconds
+  const out = rows.map(x => blank(x) ? { ...x } : x)
   type Block = { first: T; words: number; seconds: number; end: number }
   const open = new Map<string, Block>()
   const settle = (b: Block | undefined) => {
     if (!b || b.seconds < EREADER.minSeconds || !b.words) return
     if (!cleanPace(b.words / (b.seconds / 60), habitual(lang(b.first.book_id)))) return
+    if (timed.some(t => t.book_id === b.first.book_id && Date.parse(t.started_at) < b.end && Date.parse(t.ended_at) > Date.parse(b.first.started_at))) return
     b.first.pace_words = b.words; b.first.pace_seconds = b.seconds
   }
-  for (const x of out.filter(isKobo).sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at))) {
+  for (const x of out.filter(blank).sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at))) {
     const key = `${x.device}|${x.book_id}`
     const start = Date.parse(x.started_at), end = Date.parse(x.ended_at)
     const unknown = !x.words && x.seconds >= EREADER.unknownSeconds

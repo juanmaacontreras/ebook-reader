@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('../src/data/db', () => ({ db: {}, kv: {} }))
+const rows: ReadingSession[] = []
+vi.mock('../src/data/db', () => ({ db: { all: async () => rows }, kv: { get: async () => undefined } }))
 vi.mock('../src/data/files', () => ({ local: {} }))
-vi.mock('../src/data/store', () => ({ books: {}, highlights: {}, positions: {} }))
+vi.mock('../src/data/store', () => ({ books: { all: async () => [{ id: 'b', language: 'es', status: 'to_read' }] }, highlights: { all: async () => [] }, positions: {} }))
 vi.mock('../src/data/sync', () => ({ syncSoon: () => {} }))
 
-const { langPace } = await import('../src/data/stats')
+const { langPace, loadStats } = await import('../src/data/stats')
 import type { ReadingSession } from '../src/data/types'
 
 const NOW = new Date('2026-10-22T12:00:00').getTime()
@@ -53,5 +54,20 @@ describe('langPace', () => {
 
   it('gives no usual range from a handful of sessions', () => {
     expect(langPace('es', [s(3, 30, 200), s(2, 30, 220)], NOW).spread).toBeNull()
+  })
+})
+
+describe('loadStats', () => {
+  it("counts the Kobo's minutes once, and the speed of its timed pages", async () => {
+    const at = (min: number) => new Date(Date.now() - 86400e3 + min * 60_000).toISOString()
+    const kobo = { book_id: 'b', kind: 'read', device: 'kobo:1', device_kind: 'ereader', words: 0, updated_at: '' } as const
+    rows.push(
+      { ...kobo, id: 'minutes', started_at: at(0), ended_at: at(30), seconds: 1800, words: 6000, pace_words: 0, pace_seconds: 0 },
+      { ...kobo, id: 'pages', started_at: at(2), ended_at: at(28), seconds: 0, pace_words: 4400, pace_seconds: 1200 })
+    const st = await loadStats()
+    expect([...st.daily.values()]).toEqual([{ read: 1800, listen: 0 }])
+    expect(st.devices).toEqual([['ereader', 1800]])
+    expect(st.perBook[0]).toMatchObject({ seconds: 1800, wpm: 220 })
+    expect(st.pace.read[0].now).toBe(220)
   })
 })
