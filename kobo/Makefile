@@ -6,7 +6,7 @@ CXX     = $(CROSS)g++
 SYSROOT = $(shell $(CC) -print-sysroot)
 B       = build
 QT      = Qt5Core Qt5Gui Qt5Widgets Qt5Network Qt5Sql
-VERSION = $(shell cat VERSION)
+VERSION = $(shell head -1 VERSION)
 
 FLAGS    = -O2 -march=armv7-a -mtune=cortex-a8 -mfpu=neon -mfloat-abi=hard -mthumb -fPIC -pthread -fvisibility=hidden -Wall -Wextra -DVERSION='"$(VERSION)"'
 CXXFLAGS = -std=gnu++11 -fno-exceptions $(FLAGS) $(shell $(CROSS)pkg-config --cflags $(QT)) -Wno-missing-field-initializers

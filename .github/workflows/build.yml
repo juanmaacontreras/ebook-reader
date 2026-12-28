@@ -10,6 +10,7 @@ on:
       - 'tts-worker/worker/**'
       - 'tts-worker/tests/**'
       - 'supabase/functions/**'
+      - 'kobo/**'
       - '.github/workflows/build.yml'
   workflow_dispatch:
 
@@ -138,9 +139,41 @@ jobs:
           name: desktop-${{ runner.os }}
           path: out/*
 
+  # Atril's own interface for the Kobo (kobo/README.md). The Kobo offers it when the number in kobo/VERSION is higher than
+  # its own, so a change of the interface that doesn't raise it would never arrive: on main that is an error.
+  kobo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Unit tests (what needs no Kobo)
+        run: sudo apt-get update && sudo apt-get install -y qtbase5-dev && make -C kobo test
+      - name: Package (with the Kobo's toolchain)
+        run: |
+          rm -rf kobo/build
+          docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/kobo:$PWD/kobo" -w "$PWD/kobo" ghcr.io/pgaskin/nickeltc:1 make -j4 all gallery
+          cd kobo && tar tvf KoboRoot.tgz
+          test "$(tar tf KoboRoot.tgz | grep -v '/$')" = usr/local/Kobo/imageformats/libatril.so
+          jq -n --argjson n "$(head -1 VERSION)" --arg what "$(sed -n 2p VERSION)" --argjson size "$(stat -c %s KoboRoot.tgz)" \
+            --arg sha256 "$(sha256sum KoboRoot.tgz | cut -d' ' -f1)" --arg commit "$GITHUB_SHA" '{$n, $what, $size, $sha256, $commit}' | tee kobo.json
+      - name: Is the number a new one?
+        if: github.ref == 'refs/heads/main'
+        run: |
+          last=$(curl -fsSL "https://github.com/${{ github.repository }}/releases/latest/download/kobo.json" || echo '{"n":0}')
+          if [ "$(jq .n <<< "$last")" -ge "$(head -1 kobo/VERSION)" ] && ! git diff --quiet "$(jq -r .commit <<< "$last")" HEAD -- kobo/src kobo/res kobo/NickelHook; then
+            echo "::error file=kobo/VERSION::The interface changed since version $(jq .n <<< "$last"): raise the number in kobo/VERSION and say what is new"; exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kobo
+          path: |
+            kobo/KoboRoot.tgz
+            kobo/kobo.json
+
   release:
     if: github.ref == 'refs/heads/main'
-    needs: [test, android, desktop]
+    needs: [test, android, desktop, kobo]
     runs-on: ubuntu-latest
     env:
       N: ${{ needs.test.outputs.version }}
@@ -171,3 +204,5 @@ jobs:
             art/*-setup.exe
             art/*-setup.exe.sig
             art/latest.json
+            art/KoboRoot.tgz
+            art/kobo.json

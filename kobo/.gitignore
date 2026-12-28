@@ -1,3 +1,4 @@
 build/
-KoboRoot.tgz
 *.core
+kobo.json
+KoboRoot.tgz
