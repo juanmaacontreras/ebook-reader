@@ -135,7 +135,7 @@ typedef Room<128> Prefs;     // ReadingSettings, PowerSettings, ApplicationSetti
     X(bool, netWantsUser, (const void *), "_ZNK15WirelessNetwork5isEAPEv") \
     X(bool, netWep, (const void *), "_ZNK15WirelessNetwork5isWEPEv") \
     X(QObject *, internet, (), "_ZN23WirelessWorkflowManager14sharedInstanceEv") \
-    X(bool, online, (QObject *), "_ZN23WirelessWorkflowManager20isInternetAccessibleEv") \
+    X(bool, connected, (QObject *), "_ZN15WirelessManager9connectedEv") \
     X(bool, airplane, (QObject *), "_ZN23WirelessWorkflowManager14isAirplaneModeEv") \
     X(void, setAirplane, (QObject *, bool), "_ZN23WirelessWorkflowManager15setAirplaneModeEb") \
     X(void, scan, (QObject *, bool withItsDialog), "_ZN23WirelessWorkflowManager11performScanEb") \

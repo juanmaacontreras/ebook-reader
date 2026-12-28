@@ -18,7 +18,9 @@ using nickel::N;
 
 static QString stamp(const QDateTime &t) { return t.toUTC().toString("yyyy-MM-dd'T'HH:mm:ss.zzz'Z'"); }
 static QString today() { return QDate::currentDate().toString(Qt::ISODate); }
-static bool online() { return N.internet && N.online && nickel::wifiOn() && N.online(N.internet()); }
+// Kobo only says that there is internet after a test of its own, which it doesn't do when the Wi-Fi came back by itself. Being
+// connected is enough here: the request is the test.
+static bool online() { return N.wireless && N.connected && nickel::wifiOn() && N.connected(N.wireless()); }
 static const int OURS_NOW = QString(VERSION).toInt();
 static const char *iconOf(const QString &device) { return device == "tablet" ? "tablet" : device == "pc" ? "screen" : "phone"; }
 
