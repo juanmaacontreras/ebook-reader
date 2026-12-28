@@ -1,4 +1,5 @@
 // A word or a phrase chosen on the page: what it means, keeping it, and taking the mark away.
+#include <QDir>
 #include "../nickel/nickel.h"
 #include "../ui/strings.h"
 #include "app.h"
@@ -15,6 +16,11 @@ static Meaning meaningOf(const QString &w, const QString &html) {
     Meaning m(html); if (w.contains(' ') || html.contains("name=\"" + w + '"', Qt::CaseInsensitive)) return m;
     foreach (const QString &b, Meaning::bases(w).mid(0, 30)) { Meaning of(nickel::define(b)); if (!of.empty() && of.word == b) return of; }
     return m;
+}
+// Kobo brings the dictionary of its own language along with the books.
+static bool hasDictionary(const QString &book) {
+    QString l = "es"; library::ask("SELECT Language FROM content WHERE ContentID = ? AND ContentType = '6'", QVariantList() << book, [&l](QSqlQuery &q) { if (!q.value(0).toString().isEmpty()) l = q.value(0).toString().left(2).toLower(); });
+    QStringList names("dicthtml-" + l + "*.zip"); if (l == "en") names << "dicthtml.zip"; return !QDir("/mnt/onboard/.kobo/dict").entryList(names, QDir::Files).isEmpty();
 }
 Meaning App::look(const QString &word) { return meaningOf(word, nickel::define(word)); }
 void App::defined(const QString &what, const QString &html) { chosenText = what.simplified(); meaning = meaningOf(chosenText, html); }
@@ -34,7 +40,7 @@ void App::chosen(QObject *selection) {
         });
         return;
     }
-    word = Word(); word.word = meaning.empty() ? chosenText : meaning.word; word.kind = meaning.kind; word.senses = meaning.senses; word.kept = marked; word.missing = say::noDefinition();
+    word = Word(); word.word = meaning.empty() ? chosenText : meaning.word; word.kind = meaning.kind; word.senses = meaning.senses; word.kept = marked; word.missing = !meaning.empty() || hasDictionary(bookId) ? say::noDefinition() : say::noDictionary();
     int low = 0; foreach (QObject *o, kobos("SelectionHandle")) { QWidget *h = static_cast<QWidget *>(o); if (h->isVisible()) low = qMax(low, h->mapTo(nickel::window(), h->rect().bottomLeft()).y()); }
     if (low) word.room = HEIGHT - low / 2 - 6;
     word.keep = [this, marked]() { mark(marked); }; word.search = [this]() { query = chosenText; choiceOver(); search(); };

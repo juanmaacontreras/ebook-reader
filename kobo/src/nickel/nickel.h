@@ -142,6 +142,7 @@ typedef Room<128> Prefs;     // ReadingSettings, PowerSettings, ApplicationSetti
     X(void, restart, (QObject *), "_ZN22N3PowerWorkflowManager6rebootEv") \
     X(QObject *, hardware, (), "_ZN15HardwareFactory14sharedInstanceEv") \
     X(int, timeToFull, (const QObject *hardware), "_ZNK3MTK22getTimeInSecondsToFullEv") \
+    X(void, rowNew, (void *self, QWidget *parent), "_ZN14IconLeftButtonC1EP7QWidget") \
     X(QObject *, plug, (), "_ZN19PlugWorkflowManager14sharedInstanceEv") \
     X(void, connectToPc, (QObject *plug), "_ZN19PlugWorkflowManager18onCancelAndConnectEv") \
     X(QObject *, firstTime, (), "_ZN24N3PostFTEWorkflowManager14sharedInstanceEv") \

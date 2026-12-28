@@ -2,13 +2,16 @@
 #include "../nickel/nickel.h"
 #include "../ui/strings.h"
 #include "app.h"
+#include "store.h"
 
 using namespace ui;
 using nickel::N;
 
 // A note is read without leaving the page. After any other link the way back stays at hand.
 bool App::linkTouched(const void *mark) {
-    if (!book || !N.markFile || N.markFile(mark).startsWith("http")) return false;
+    if (!book || !N.markFile) return false;
+    QString to = N.markFile(mark);                         // a page of the web, or an address: there is no browser here, so it is read
+    if (to.contains("://") || to.startsWith("mailto:")) { Words::Note n; n.text = to.section(to.contains("://") ? "://" : "mailto:", 1) + N.markPath(mark); closeOver(); showNote(n, 0); return false; }
     Words::Note note = Words::note(Words::fileOf(bookId), contents.files.value(N.fileIndex(book)), N.markFile(mark) + N.markPath(mark));
     if (!note.text.isEmpty()) { closeOver(); showNote(note, 0); return false; }
     Way from = here(); int c = N.tocIndex(book); if (c < 0) c = chapterOf(N.fileIndex(book), 0);
@@ -59,10 +62,10 @@ void App::drawPicture(bool fast) {
 // --- the end ---------------------------------------------------------------------------------------------------------------
 
 void App::ended() {
-    if (!book || asked) return;
+    if (!book) return;
     bool finished = false; foreach (const Book &b, books) if (b.id == bookId) finished = b.state == Finished;
-    if (finished) return;
-    asked = true; closeOver();
+    QStringList asked = store::get("askedEnd").toStringList(); if (finished || asked.contains(bookId)) return;
+    store::set("askedEnd", (QStringList() << bookId) + asked.mid(0, 49)); closeOver();       // once for each book
     over->show(Panel::Screen(), [this](Canvas &c) {
         Ask a; a.question = say::finished(); a.no = say::notYet(); a.yes = say::yesFinished(); a.icon = "check"; a.onNo = [this]() { closeOver(); };
         a.onYes = [this]() { QString id = bookId; closeOver(); N.closeBook(); later(this, 600, [this, id]() { nickel::setState(id, Finished); showShelf(false); }); };

@@ -10,6 +10,7 @@
 #include <QTimerEvent>
 #include "../nickel/nickel.h"
 #include "../ui/strings.h"
+#include "store.h"
 
 using namespace ui;
 using nickel::N;
@@ -21,7 +22,7 @@ void later(QObject *owner, int ms, const Act &act) {
     QObject::connect(t, &QTimer::timeout, [t, act]() { t->deleteLater(); act(); }); t->start(ms);
 }
 
-App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new Panel(window)), top(new Panel(window)), lid(new Panel(window)), book(0), where(SHELF), keyed(false), searched(false), syncing(false), syncFailed(false), turns(0), letters(0), hit(0), resultsPage(1), allBook(false), rest(Awake), zoom(1), asked(false), lamp(0), ours(false), barOpen(false), following(false), refreshing(false), taking(false), stale(false), swallow(false), minute(0) {
+App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new Panel(window)), top(new Panel(window)), lid(new Panel(window)), book(0), where(SHELF), keyed(false), searched(false), syncing(false), syncFailed(false), turns(0), letters(0), hit(0), resultsPage(1), allBook(false), rest(Awake), zoom(1), lamp(0), ours(false), barOpen(false), following(false), refreshing(false), taking(false), stale(false), swallow(false), minute(0) {
     it = this; if (!loadFonts()) nickel::log("the letters didn't load");
     Panel::page = [this]() { return pageImage(); };
     home.cover = library::cover; home.go = [this](int p) { home.page = p; drawShelf(); };
@@ -35,7 +36,10 @@ App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new P
 
 void App::attach() {
     foreach (QStackedWidget *s, parent()->findChildren<QStackedWidget *>()) if (s->parentWidget() && s->parentWidget()->parentWidget() == parent()) {
-        connect(s, &QStackedWidget::currentChanged, this, [this](int) { later(this, 0, [this]() { viewChanged(); }); });
+        connect(s, &QStackedWidget::currentChanged, this, [this](int) {
+            if (rest != Awake && rest != Lent && nickel::view() != restView) wakes();      // in the same drawing as the page: one refresh, not two
+            later(this, 0, [this]() { viewChanged(); });
+        });
         viewChanged(); return;
     }
     later(this, 200, [this]() { attach(); });
@@ -55,7 +59,7 @@ void App::viewChanged() {
     QWidget *v = nickel::view(), *r = nickel::reading();
     nickel::log("view: %s", v ? v->metaObject()->className() : "none");
     if (!v || rest == Lent) return;
-    if (rest != Awake) { if (v == restView) return; wakes(); }
+    if (rest != Awake) return;
     if (N.firstTime && N.firstTimeOver && !N.firstTimeOver(N.firstTime())) { base->putAway(); ours = false; return; }        // a Kobo just out of its box, or reset: its first steps are Kobo's
     if (r && r != book) enterBook(r);
     else if (!r) { if (book) leaveBook(); if (!ours) showShelf(true); }
@@ -104,7 +108,7 @@ void App::drawShelf(bool flash) {
 }
 
 void App::open(const Book &b) {
-    if (!nickel::open(b.id)) nickel::log("couldn't open the book");
+    opening.start(); if (!nickel::open(b.id)) nickel::log("couldn't open the book");
 }
 
 void App::bookOptions(const Book &b) {
@@ -114,7 +118,10 @@ void App::bookOptions(const Book &b) {
 }
 
 void App::setState(const Book &b, int state) {
-    QString id = b.id; Act away = [this]() { drawShelf(); }, set = [this, id, state]() { nickel::setState(id, state); readBooks(); drawShelf(); };
+    QString id = b.id; Act away = [this]() { drawShelf(); }, set = [this, id, state]() {
+        nickel::setState(id, state); QStringList asked = store::get("askedEnd").toStringList(); if (state == ToRead && asked.removeAll(id)) store::set("askedEnd", asked);
+        readBooks(); drawShelf();
+    };
     if (state == b.state) { away(); return; }
     if (state != ToRead || b.read <= 0) { set(); return; }
     base->outside = away;                                  // its place goes back to the beginning everywhere: it asks first
@@ -146,7 +153,7 @@ bool App::eventFilter(QObject *o, QEvent *e) {
     bool sheet = over->isVisible();
     switch (e->type()) {
     case QEvent::Hide: if (o == asking) { asking = 0; later(this, 0, [this]() { if (!asking) closeOver(); }); } break;     // Kobo took its question back
-    case QEvent::Show: if (o->isWidgetType() && static_cast<QWidget *>(o)->isWindow()) asks(static_cast<QWidget *>(o)); break;
+    case QEvent::Show: if (o->isWidgetType() && o->parent() == parent() && o != base && o != over && o != top && o != lid) asks(static_cast<QWidget *>(o)); break;
     case QEvent::TouchBegin: case QEvent::MouseButtonPress: case QEvent::TouchUpdate: case QEvent::TouchEnd: case QEvent::MouseMove: case QEvent::MouseButtonRelease: {
         bool begins = e->type() == QEvent::TouchBegin || e->type() == QEvent::MouseButtonPress;
         if (begins && !sheet) swallow = false;

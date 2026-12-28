@@ -2,24 +2,47 @@
 // listed here. If Nickel dies in its first seconds, NickelHook takes us out by itself.
 #include <QApplication>
 #include <QEvent>
+#include <QLayout>
+#include <cstdio>
+#include <sys/stat.h>
 #include <unistd.h>
 #include "../NickelHook/NickelHook.h"
 #include "app/app.h"
 #include "nickel/nickel.h"
+#include "ui/strings.h"
+
+static const char *const STOCK = "/mnt/onboard/.adds/atril/stock";     // he asked for Kobo's own interface
+// Each start leaves a letter here and takes them all away after its first minute, or when it is turned off in order: three
+// starts that died young, and Kobo's own interface is what shows, until "Atril" is touched in its "Más".
+static const char *const STARTS = "/mnt/onboard/.adds/atril/starts";
+static bool trusted() {
+    struct stat s; if (!stat(STARTS, &s) && s.st_size >= 3) { nickel::log("three starts went wrong: Kobo's own interface stays"); return false; }
+    if (FILE *f = fopen(STARTS, "a")) { fputc('x', f); fclose(f); }
+    return true;
+}
 
 // Nickel's window appears a while after its start.
 class Waiter : public QObject {
 public:
     bool eventFilter(QObject *o, QEvent *e) {
-        if (e->type() == QEvent::Show && !App::it && nickel::is(o, "MainWindowView")) { qApp->removeEventFilter(this); deleteLater(); new App(static_cast<QWidget *>(o)); }
+        if (e->type() == QEvent::Show && !App::it && nickel::is(o, "MainWindowView")) { qApp->removeEventFilter(this); deleteLater(); new App(static_cast<QWidget *>(o)); later(App::it, 60000, []() { unlink(STARTS); }); }
         return false;
     }
 };
 
+// While that one is on, its "Más" has one more line: the way back to ours.
+static void wayBack(QWidget *more) {
+    QWidget *box = more->findChild<QWidget *>("moreContainer"); if (!box || !box->layout() || !nickel::N.rowNew || !nickel::N.restart) return;
+    void *room = ::operator new(256); memset(room, 0, 256); nickel::N.rowNew(room, box); QWidget *row = static_cast<QWidget *>(room);
+    QImage im(70, 70, QImage::Format_ARGB32); im.fill(0); { ui::Canvas c(&im, ui::LIGHT, 2); c.icon("book", 5.5, 5.5, 24, ui::Text); }
+    row->setObjectName("atrilButton"); row->setProperty("text", say::atril()); row->setProperty("pixmap", QPixmap::fromImage(im)); box->layout()->addWidget(row);
+    nickel::listen(row, "tapped()", [](void **) { unlink(STOCK); unlink(STARTS); nickel::N.restart(nickel::N.power()); });
+}
+
 static int init() {
     if (!nickel::lookUp()) { nh_log("this version of Kobo's program isn't known: its own interface stays"); return 0; }
     nickel::noteDeaths("/mnt/onboard/.adds/atril/crash");
-    if (access("/mnt/onboard/.adds/atril/stock", F_OK)) qApp->installEventFilter(new Waiter);         // he asked for Kobo's own interface
+    if (access(STOCK, F_OK) && trusted()) qApp->installEventFilter(new Waiter);
     return 0;
 }
 
@@ -41,7 +64,7 @@ HOOK(void, showEndOfBookView, (QWidget *view)) { if (App::it) App::it->ended(); 
 HOOK(void, processPinch, (QWidget *view, void *gesture)) { if (!App::it) real_processPinch(view, gesture); }
 // The Kobo goes to sleep, off or runs out of battery: our screen goes over the one it shows for that.
 HOOK(void, showSleepView, (QObject *power)) { real_showSleepView(power); if (App::it) App::it->rests(App::Asleep); }
-HOOK(void, showPowerOffView, (QObject *power)) { real_showPowerOffView(power); if (App::it) App::it->rests(App::Off); }
+HOOK(void, showPowerOffView, (QObject *power)) { real_showPowerOffView(power); unlink(STARTS); if (App::it) App::it->rests(App::Off); }
 HOOK(void, showBatteryLowView, (QObject *power)) { real_showBatteryLowView(power); if (App::it) App::it->rests(App::Empty); }
 // A cable to a PC: one keeps on reading, and the files are lent only if asked.
 HOOK(void, doPluggedConnection, (QObject *plug)) { if (App::it) App::it->plugged(true); else real_doPluggedConnection(plug); }
@@ -49,6 +72,7 @@ HOOK(void, doPluggedConnection, (QObject *plug)) { if (App::it) App::it->plugged
 HOOK(void, toast, (QObject *window, const QString &title, const QString &text, int ms)) { if (App::it) nickel::log("Kobo says: %s. %s", qPrintable(title), qPrintable(text)); else real_toast(window, title, text, ms); }
 HOOK(void, maybeRemindWifi, (const void *since)) { if (!App::it) real_maybeRemindWifi(since); }
 HOOK(void, addUpgradeCheck, (QObject *client, bool a, int b)) { if (!App::it) real_addUpgradeCheck(client, a, b); }
+HOOK(void, moreView, (QWidget *view, QWidget *parent)) { real_moreView(view, parent); if (!App::it) wayBack(view); }
 
 #define TAKE(name, symbol) { symbol, "atril_" #name, "libnickel.so.1.0.0", (void **)&real_##name, #name, true }
 static struct nh_hook hooks[] = {
@@ -69,10 +93,11 @@ static struct nh_hook hooks[] = {
     TAKE(toast, "_ZN20MainWindowController5toastERK7QStringS2_i"),
     TAKE(maybeRemindWifi, "_ZN18WifiReminderDialog9maybeShowERK9QDateTime"),
     TAKE(addUpgradeCheck, "_ZN10SyncClient15addUpgradeCheckEbi"),
+    TAKE(moreView, "_ZN8MoreViewC1EP7QWidget"),
     { 0, 0, 0, 0, 0, false }
 };
 static struct nh_dlsym symbols[] = { { 0, 0, 0, false } };
-static struct nh_info info = { "Atril", "Atril's own interface", "/mnt/onboard/.adds/atril/uninstall", 0, 10 };
+static struct nh_info info = { "Atril", "Atril's own interface", "/mnt/onboard/.adds/atril/uninstall", 0, 3 };
 
 extern "C" __attribute__((visibility("default"))) struct nh NickelHook;
 struct nh NickelHook = { init, &info, hooks, symbols, 0 };

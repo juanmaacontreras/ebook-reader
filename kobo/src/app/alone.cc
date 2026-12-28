@@ -2,6 +2,7 @@
 #include <QApplication>
 #include <QLabel>
 #include <QRegularExpression>
+#include <QStackedWidget>
 #include <algorithm>
 #include "../nickel/nickel.h"
 #include "../ui/strings.h"
@@ -110,15 +111,19 @@ static QString plain(QWidget *label) {
 }
 
 // A window of Kobo's is about to show. Its questions are asked by ours, in its own words, and the answer goes to its buttons.
+// What it only tells (tips about its own screens, a sync that failed) isn't shown: ours says it in its place. Except why a
+// book that was just touched doesn't open.
 void App::asks(QWidget *d) {
-    if (!nickel::is(d, "ConfirmationDialog")) { if (!nickel::is(d, "MainWindowView")) nickel::log("Kobo's window: %s %s", d->metaObject()->className(), qPrintable(d->objectName())); return; }
-    d->setAttribute(Qt::WA_DontShowOnScreen); d->setWindowModality(Qt::NonModal); QPointer<QWidget> dialog(d);
+    if (d->findChild<QStackedWidget *>()) return;            // where its views live
+    if (!nickel::is(d, "ConfirmationDialog")) { nickel::log("Kobo's window: %s %s", d->metaObject()->className(), qPrintable(d->objectName())); return; }
+    d->setFixedSize(0, 0); QPointer<QWidget> dialog(d);        // it is there and it waits for its answer, but takes no room
     later(this, 0, [this, dialog]() {
         if (!dialog || !dialog->isVisible() || !N.yesOf || !N.noOf) return;
         Ask a; a.yes = plain(N.yesOf(dialog)); a.no = plain(N.noOf(dialog)); QStringList texts;
         foreach (QLabel *l, dialog->findChildren<QLabel *>()) { QString t = plain(l); if (l->isVisibleTo(dialog) && !t.isEmpty() && l != N.yesOf(dialog) && l != N.noOf(dialog)) texts << t; }
-        a.question = texts.value(0); a.text = QStringList(texts.mid(1)).join(" "); if (a.yes.isEmpty()) { a.yes = a.no.isEmpty() ? "OK" : a.no; a.no.clear(); }
+        a.question = texts.value(0); a.text = QStringList(texts.mid(1)).join(" "); if (a.yes.isEmpty()) { a.yes = a.no.isEmpty() ? "OK" : a.no; a.no.clear(); }       // only one button
         nickel::log("Kobo asks: %s | %s | %s | %s", qPrintable(a.question), qPrintable(a.text), qPrintable(a.no), qPrintable(a.yes));
+        if (a.no.isEmpty() && !(opening.isValid() && opening.elapsed() < 10000)) { answer(dialog, true); return; }
         a.onYes = [this, dialog]() { asking = 0; closeOver(); if (dialog) answer(dialog, true); }; a.onNo = [this, dialog]() { asking = 0; closeOver(); if (dialog) answer(dialog, false); };
         sheet([a](Canvas &c) { return ask(c, a); }, a.no.isEmpty() ? a.onYes : a.onNo); asking = dialog;
     });

@@ -10,7 +10,7 @@ using nickel::N;
 static const int KEEP_WAY_BACK = 12;                       // page turns after which a jump is where one reads
 
 void App::enterBook(QWidget *view) {
-    book = view; bookId = nickel::openBook(); way = Way(); turns = 0; asked = false; text.clear(); hits.clear(); readContents();
+    book = view; bookId = nickel::openBook(); way = Way(); turns = 0; text.clear(); hits.clear(); readContents();
     Act show = [this, view]() { if (book != view || !ours) return; ours = false; base->putAway(); };
     nickel::listen(view, "readerDoneLoading()", [this, show](void **) { later(this, 0, show); });
     nickel::listen(view, "pageChanged(int)", [this](void **) { later(this, 0, [this]() { turned(); }); });

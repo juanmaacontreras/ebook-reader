@@ -87,8 +87,9 @@ private:
     QSharedPointer<Words> text; QString query; ui::Keys keys; ui::Results results; QVector<Words::Hit> everywhere, hits; int hit, resultsPage; Way hitFrom; bool allBook;
     Rest rest; QPointer<QWidget> restView, asking; ui::Rest kept; ui::Book last; QString lastChapter; ui::Strip note, waiting; QString noted, waits;      // asking: Kobo's window that our question speaks for; noted: what the line at the bottom is about; waiting: the one for when it wakes up
     QPointer<QObject> choice; QString chosenText; Meaning meaning; ui::Word word;      // what is chosen on the page
-    QImage picture; QString caption; qreal zoom; QPointF middle; bool asked;       // the picture at full screen; whether it already asked if the book is finished
+    QImage picture; QString caption; qreal zoom; QPointF middle;       // the picture at full screen
     QImage page;                                           // the page as it was before anything went over it
     void *lamp;                                            // Nickel's light
+    QElapsedTimer opening;                                 // since a book was touched
     bool ours, barOpen, following, refreshing, taking, stale, swallow; int minute;        // ours: the shelf is what shows; following: a link; refreshing: the shelf is about to be read again; taking: the page's image is being made; stale: it has to be; swallow: this finger isn't for the page
 };
