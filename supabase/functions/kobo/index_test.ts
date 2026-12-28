@@ -97,6 +97,25 @@ Deno.test('whether the library changed, the words of other books, and no more th
   assertEquals((await talk({ words: true })).body.words, [{ text: 'sotavento', book: OTHER, title: 'Moby Dick', chapter: 'Capítulo 3' }])
 })
 
+Deno.test('the summary comes when it is asked for, with what this Kobo has told', async () => {
+  assertEquals((await talk({})).body.summary, undefined)
+  const report = (minutes: number, m: number) => ask(new Request(`${BASE}/functions/v1/kobo/${TOKEN}/v1/library/${BOOK}/state`, { method: 'PUT', body: JSON.stringify({ ReadingStates: [{
+    EntitlementId: BOOK, LastModified: T(m), Statistics: { LastModified: T(m), SpentReadingMinutes: minutes }, CurrentBookmark: { LastModified: T(m), ProgressPercent: 95, Location: { Source: 'OEBPS/c2.xhtml', Type: 'KoboSpan', Value: 'kobo.1.1' } },
+  }] }) }))
+  const told = () => rows('reading_sessions').filter(r => r.seconds > 0 && r.device === TAG).map(r => r.seconds / 60)
+  await report(31, 40); await Promise.all([report(35, 45), report(35, 45)]); await report(36, 46)
+  assertEquals(told(), [31, 4, 1])                                                // the same report twice at once counts once
+  fake.add('books', book({ id: id(81), title: 'Facundo', status: 'finished', finished_at: new Date().toISOString(), kepub_path: null }))
+  const s = (await talk({ zone: -180 })).body.summary
+  const phone = rows('reading_sessions').filter(r => r.device !== TAG && r.user_id === USER).reduce((n, r) => n + r.seconds, 0) / 60        // from the test above
+  assertEquals([s.days.reduce((a: number, b: number) => a + b, 0) / 60, s.known, s.finished], [36 + phone, { [BOOK]: 36 }, { count: 1, last: [{ book: id(81), title: 'Facundo', author: 'A' }] }])
+  assertEquals([s.books.length, s.books[0].book, s.books[0].seconds / 60], [1, BOOK, 36 + phone])
+  // Were it to fail, the rest goes on.
+  const table = fake.table.bind(fake); fake.table = name => { if (name === 'reading_sessions') throw new Error('gone'); return table(name) }
+  const error = console.error; console.error = () => {}
+  try { const a = await talk({ zone: -180, words: true }); assertEquals([a.status, a.body.summary, a.body.words.length > 0], [200, undefined, true]) } finally { fake.table = table; console.error = error }
+})
+
 Deno.test('a new version is told to the ones that are behind, and comes from the last release', async () => {
   const update = { n: 2, what: 'Índice más claro', size: 3, sha256: '9'.repeat(64) }
   fake.outside = url => url.endsWith('/kobo.json') ? Response.json(update) : url.endsWith('/KoboRoot.tgz') ? new Response('tgz') : null

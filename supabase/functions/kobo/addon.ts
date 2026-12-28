@@ -1,8 +1,8 @@
 // What Atril's own interface on the Kobo (kobo/) and Atril tell each other, without I/O; tested by addon_test.ts.
 // One request says it all (docs/kobo-interface.md, "What it says to Atril"), with the Kobo's Wi-Fi already on:
 //   POST atril  →  the marks made and taken away, how fast each page was read, the open book and its page
-//               ←  where the book is on another device, the reader's pace, the words kept elsewhere, whether the
-//                  library changed and whether there is a new version of the interface
+//               ←  where the book is on another device, the reader's pace, the words kept elsewhere, the summary of the
+//                  reading, whether the library changed and whether there is a new version of the interface
 // The Kobo's own requests (its place, status and minutes; the books) go on as they were: this only adds.
 
 import { type AtrilPosition, before, deviceTime, fileFor, type KepubMap, type Manifest, placeForKobo } from './logic.ts'
@@ -18,7 +18,7 @@ export interface Mark {
 export interface Gone { id: string; when: string }
 export interface Read { id: string; book: string; from: string; to: string; words: number; seconds: number }
 export interface Here { file: string; n: number; when: string | null }   // the page it shows: its first sentence, and when it was turned
-export interface Talk { version: number; book: string | null; here: Here | null; seen: string | null; marks: Mark[]; gone: Gone[]; read: Read[]; words: boolean }
+export interface Talk { version: number; book: string | null; here: Here | null; seen: string | null; marks: Mark[]; gone: Gone[]; read: Read[]; words: boolean; zone: number | null }
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const PATH = /^(\/\d{1,6}){1,60}:\d{1,7}$/
@@ -51,6 +51,7 @@ export function readTalk(raw: Raw, now = new Date()): Talk | null {
   const n = whole(raw.here?.n, 1)
   return {
     version: whole(raw.version) ?? 0, book: UUID.test(raw.book) ? raw.book : null, seen: isNaN(seen) ? null : new Date(seen).toISOString(), marks, gone, read, words: raw.words === true,
+    zone: Number.isInteger(raw.zone) && Math.abs(raw.zone) <= 14 * 60 ? raw.zone : null,
     here: n && typeof raw.here.file === 'string' ? { file: text(raw.here.file, 500), n, when: time(raw.here.when) } : null,
   }
 }
@@ -146,6 +147,67 @@ export function wordsKept(rows: { book_id: string; text: string; chapter: string
     if (title && /^\p{L}[\p{L}-]{1,23}$/u.test(word) && !out.has(key) && out.size < most) out.set(key, { text: word, book: r.book_id, title, chapter: r.chapter })
   }
   return [...out.values()]
+}
+
+// ---- The summary of the reading ------------------------------------------------------------------
+// The numbers of the app's "Resumen" (client/src/data/stats.ts) that the Kobo shows, in the reader's own days: `zone`, how
+// many minutes its clock is ahead of UTC. It keeps them and counts on by itself until the next ones (kobo/src/atril/count.cc).
+
+const MINUTE = 60_000, DAY = 1440 * MINUTE, WEEK = 7 * DAY
+const LATELY = 14                              // days that say how much is read a day
+const LEAST = 30 * 60                          // seconds of reading in them, to say when a book ends
+export const LAST_FINISHED = 6
+
+export interface Hour { book_id: string | null; hour: string; seconds: number; pace_words: number; pace_seconds: number }         // the view `reading_hours`
+export interface Summary {
+  monday: string                               // last week's: "2026-12-21"
+  days: number[]                               // seconds of each day, from that Monday to today
+  before: number                               // seconds of last week up to this same moment of it
+  books: { book: string; seconds: number; first: string; daily: number; pace: number }[]       // the ones being read: in all, since when, a day lately, words a minute (0: not known yet)
+  finished: { count: number; last: { book: string; title: string; author: string }[] }         // this year
+  known: Record<string, number>                // the minutes of each book that this Kobo has already told
+}
+
+/** When last week began, for that clock. */
+export function lastMonday(now: number, zone: number): number {
+  const today = Math.floor((now + zone * MINUTE) / DAY)            // 1970 began on a Thursday
+  return (today - (today + 3) % 7 - 7) * DAY - zone * MINUTE
+}
+
+export function summaryOf(from: {
+  books: { id: string; title: string; author: string | null; status: string; finished_at: string | null }[]
+  device: { book_id: string; kid: string | null; minutes: number | null }[]        // what this Kobo calls them, and what it told
+  hours: Hour[]                                // of all books, since last Monday
+  late: { seconds: number }[]                  // of last week's same hour, up to this minute
+  all: Hour[]                                  // of the ones being read, since always
+}, now: number, zone: number): Summary {
+  const monday = lastMonday(now, zone), dayOf = (t: number) => Math.floor((t - monday) / DAY), today = dayOf(now)
+  const date = (t: number) => new Date(t + zone * MINUTE).toISOString().slice(0, 10)
+  const days = Array<number>(today + 1).fill(0), names = new Map(from.device.map(d => [d.book_id, d.kid ?? d.book_id])), name = (id: string) => names.get(id) ?? id
+  const thisHour = Math.floor((now - WEEK) / (60 * MINUTE)) * 60 * MINUTE
+  let before = from.late.reduce((n, r) => n + r.seconds, 0)
+  for (const h of from.hours) {
+    const t = Date.parse(h.hour), d = dayOf(t)
+    if (d >= 0) days[Math.min(d, today)] += h.seconds
+    if (d >= 0 && t < thisHour) before += h.seconds
+  }
+  const books = from.books.filter(b => b.status === 'reading').flatMap(b => {
+    const its = from.all.filter(h => h.book_id === b.id), read = its.filter(h => h.seconds > 0), first = Math.min(...read.map(h => Date.parse(h.hour)))
+    if (!read.length) return []
+    const sum = (l: Hour[], of: 'seconds' | 'pace_words' | 'pace_seconds') => l.reduce((n, h) => n + h[of], 0)
+    const lately = sum(read.filter(h => dayOf(Date.parse(h.hour)) > today - LATELY), 'seconds'), timed = sum(its, 'pace_seconds')
+    return [{
+      book: name(b.id), seconds: sum(read, 'seconds'), first: date(first), daily: lately >= LEAST ? Math.round(lately / Math.min(LATELY, today - dayOf(first) + 1)) : 0,
+      pace: timed >= PACE_SECONDS ? Math.round(sum(its, 'pace_words') / (timed / 60)) : 0,
+    }]
+  })
+  const year = date(now).slice(0, 4), done = from.books.filter(b => b.status === 'finished' && b.finished_at && date(Date.parse(b.finished_at)).startsWith(year))
+    .sort((a, b) => Date.parse(b.finished_at!) - Date.parse(a.finished_at!))
+  return {
+    monday: date(monday), days, before, books,
+    finished: { count: done.length, last: done.slice(0, LAST_FINISHED).map(b => ({ book: name(b.id), title: b.title, author: b.author ?? '' })) },
+    known: Object.fromEntries(from.device.map(d => [name(d.book_id), Number(d.minutes) || 0])),
+  }
 }
 
 // ---- New versions of the interface --------------------------------------------------------------

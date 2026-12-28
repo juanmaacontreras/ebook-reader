@@ -1,7 +1,7 @@
 // deno test supabase/functions/kobo
 import { assertEquals } from 'jsr:@std/assert@1'
 import said from '../../../kobo/test/talk.json' with { type: 'json' }
-import { colorOf, elsewhere, highlightFrom, langOf, type Mark, paceOf, readPackage, readTalk, sentencePath, wordsKept } from './addon.ts'
+import { colorOf, elsewhere, highlightFrom, type Hour, langOf, lastMonday, type Mark, paceOf, readPackage, readTalk, sentencePath, summaryOf, wordsKept } from './addon.ts'
 import type { AtrilPosition, KepubMap, Manifest } from './logic.ts'
 
 const map: KepubMap = { v: 1, files: [{ p: 'OEBPS/Text/cap1.xhtml', i: 2, n: 3 }, { p: 'OEBPS/Text/cap2.xhtml', i: 3, n: 2 }] }
@@ -82,20 +82,60 @@ Deno.test('single words kept elsewhere', () => {
     [{ text: 'patibulario', book: 'a', title: 'A', chapter: 'Uno' }, { text: 'teórico-práctico', book: 'b', title: 'B', chapter: null }])
 })
 
+Deno.test('last week begins on its Monday, by the clock of the reader', () => {
+  const at = (now: string, zone: number) => new Date(lastMonday(Date.parse(now), zone)).toISOString()
+  assertEquals(at('2026-12-28T15:00:00Z', -180), '2026-12-21T03:00:00.000Z')     // a Monday
+  assertEquals(at('2026-12-28T02:00:00Z', -180), '2026-12-14T03:00:00.000Z')     // still Sunday night there
+  assertEquals(at('2027-01-03T23:59:00Z', 0), '2026-12-21T00:00:00.000Z')        // the Sunday that ends that week
+})
+
+Deno.test('the summary of the reading', () => {
+  const now = Date.parse('2026-12-30T01:30:00Z')                                  // Tuesday 29, 22:30 there
+  const hour = (book_id: string | null, hour: string, minutes: number, words = 0): Hour => ({ book_id, hour: `2026-12-${hour}:00:00+00:00`, seconds: minutes * 60, pace_words: words, pace_seconds: words && minutes * 60 })
+  const monte = [hour('m', '03T01', 60, 12000), hour('m', '21T23', 40, 8800), hour('m', '23T01', 30), hour('m', '29T00', 50, 10000)]
+  const s = summaryOf({
+    books: [
+      { id: 'm', title: 'Montecristo', author: 'Dumas', status: 'reading', finished_at: null }, { id: 'n', title: 'Sin abrir', author: null, status: 'reading', finished_at: null },
+      { id: 'a', title: 'A', author: null, status: 'finished', finished_at: '2026-03-01T12:00:00Z' }, { id: 'b', title: 'B', author: 'Bb', status: 'finished', finished_at: '2026-11-01T12:00:00Z' },
+      { id: 'c', title: 'C', author: '', status: 'finished', finished_at: '2026-01-01T02:00:00Z' },        // on New Year's Eve, there
+    ],
+    device: [{ book_id: 'm', kid: 'k', minutes: 90 }, { book_id: 'a', kid: null, minutes: null }],
+    hours: [...monte.slice(1), hour(null, '21T04', 5), hour('x', '30T00', 20), hour('x', '26T12', 100)], late: [{ seconds: 120 }], all: monte,
+  }, now, -180)
+  assertEquals([s.monday, s.days.map(d => d / 60)], ['2026-12-21', [45, 30, 0, 0, 0, 100, 0, 50, 20]])      // 23T01 is Tuesday 22 there
+  assertEquals(s.before / 60, 45 + 2)                                            // until Tuesday 22, 22:30: not the 30 minutes of that last hour, only what `late` says of it
+  assertEquals(s.books, [{ book: 'k', seconds: 180 * 60, first: '2026-12-02', daily: Math.round(120 * 60 / 14), pace: Math.round(30800 / 150) }])
+  assertEquals(s.finished, { count: 2, last: [{ book: 'b', title: 'B', author: 'Bb' }, { book: 'a', title: 'A', author: '' }] })
+  assertEquals(s.known, { k: 90, a: 0 })
+})
+
+Deno.test('when a book ends is said only with something to go by', () => {
+  const now = Date.parse('2026-12-28T15:00:00Z'), of = (l: [string, number][]) => summaryOf({
+    books: [{ id: 'm', title: '', author: null, status: 'reading', finished_at: null }], device: [], hours: [], late: [],
+    all: l.map(([hour, minutes]) => ({ book_id: 'm', hour, seconds: minutes * 60, pace_words: 0, pace_seconds: 0 })),
+  }, now, -180).books[0]
+  assertEquals(of([['2026-12-28T12:00:00Z', 20]]).daily, 0)                       // twenty minutes so far
+  assertEquals(of([['2026-12-27T12:00:00Z', 60], ['2026-12-28T12:00:00Z', 20]]).daily, 40 * 60)       // begun yesterday
+  assertEquals(of([['2026-10-01T12:00:00Z', 900]]).daily, 0)                      // left long ago
+  assertEquals(of([['2026-12-28T12:00:00Z', 60]]).pace, 0)
+})
+
 // The very words that the add-on writes and reads: kobo/test/ checks its side against the same file.
 Deno.test('both sides understand the same request', () => {
   const now = new Date('2026-12-28T15:00:00Z'), t = readTalk(said.request, now)!
-  assertEquals([t.version, t.words, t.marks.length, t.gone.length, t.read.length], [1, true, 2, 1, 1])
+  assertEquals([t.version, t.words, t.zone, t.marks.length, t.gone.length, t.read.length], [1, true, -180, 2, 1, 1])
   assertEquals(t.here, { file: 'OEBPS/Text/cap1.xhtml', n: 2, when: '2026-12-28T14:03:00.000Z' })
   assertEquals(t.marks[0], { ...said.request.marks[0], note: null, made: '2026-12-28T14:01:00.000Z' })
-  assertEquals(Object.keys(said.answer).sort(), ['atril', 'done', 'library', 'pace', 'place', 'update', 'words'])
+  assertEquals(Object.keys(said.answer).sort(), ['atril', 'done', 'library', 'pace', 'place', 'summary', 'update', 'words'])
+  assertEquals(Object.keys(said.answer.summary), Object.keys(summaryOf({ books: [], device: [], hours: [], late: [], all: [] }, now.getTime(), -180)))
   assertEquals(readPackage(said.answer.update), said.answer.update)
 })
 
 Deno.test('what can not be understood is left out', () => {
   const now = new Date('2026-12-28T15:00:00Z'), id = '4b1c7a52-9d0e-4f6b-8a3c-2d5e6f708192'
   for (const x of [null, 'x', {}, { atril: 2 }]) assertEquals(readTalk(x, now), null)
-  assertEquals(readTalk({ atril: 1 }, now), { version: 0, book: null, here: null, seen: null, marks: [], gone: [], read: [], words: false })
+  assertEquals(readTalk({ atril: 1 }, now), { version: 0, book: null, here: null, seen: null, marks: [], gone: [], read: [], words: false, zone: null })
+  for (const zone of ['x', 1.5, 9000]) assertEquals(readTalk({ atril: 1, zone }, now)?.zone, null)
   const t = readTalk({
     atril: 1, book: '../x', here: { n: 1 }, seen: '2027-01-01T00:00:00Z', marks: [{ id, book: id, text: ' ', n: 1, n2: 1, made: '2026-12-28T14:00:00Z' }, { id: 'x' }, null],
     gone: [{ id, when: '2030-01-01T00:00:00Z' }, { id }], read: [{ id, book: id, from: '2026-12-28T14:00:00Z', to: '2026-12-28T13:00:00Z', words: 10, seconds: 5 }],

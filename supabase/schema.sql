@@ -171,6 +171,14 @@ alter table public.reading_sessions add column if not exists pace_words int not 
 alter table public.reading_sessions add column if not exists pace_seconds int not null default 0;
 create index if not exists reading_sessions_book on public.reading_sessions (book_id);
 
+-- The same, added up by hour: for what only needs totals (the Kobo's summary, functions/kobo). A Kobo reports every
+-- minute or so while it is read, a row each. Each user sees only their own, as in the table.
+create or replace view public.reading_hours with (security_invoker = true) as
+  select user_id, book_id, date_trunc('hour', started_at) as hour, sum(seconds)::int as seconds,
+    coalesce(sum(pace_words) filter (where kind = 'read'), 0)::int as pace_words,
+    coalesce(sum(pace_seconds) filter (where kind = 'read'), 0)::int as pace_seconds
+  from public.reading_sessions group by 1, 2, 3;
+
 -- What the PC is doing, so the app can show it ("PC conectada", voices).
 create table if not exists public.worker_status (
   user_id uuid primary key references auth.users on delete cascade,

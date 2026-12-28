@@ -28,7 +28,7 @@
 // writes in one go; a device's own lookups are cached in the instance.
 
 import {
-  colorOf, CONTRACT, elsewhere, highlightFrom, PACE_DAYS, type Package, paceOf, readPackage, readTalk, wordsKept,
+  colorOf, CONTRACT, elsewhere, highlightFrom, lastMonday, PACE_DAYS, type Package, paceOf, readPackage, readTalk, type Summary, summaryOf, wordsKept,
 } from './addon.ts'
 import {
   type AtrilBook, type AtrilPosition, deviceTime, entitlement, type KepubMap, type KoboState, type Manifest,
@@ -416,6 +416,12 @@ function taken(id: string): Response {
 type Routed = { res: Response; note?: string; body?: unknown }
 
 // `asked`: the id the device used; `id`: the book it stands for.
+// The same id for the same text.
+async function idFrom(text: string): Promise<string> {
+  const h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).slice(0, 16), b => b.toString(16).padStart(2, '0')).join('')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20)}`
+}
+
 async function putState(req: Request, dev: Device, asked: string): Promise<Routed> {
   const id = await bookId(dev, asked)
   if (!id || !UUID.test(id)) return { res: taken(asked), note: id ? 'not ours' : 'a replaced version: not taken' }
@@ -499,10 +505,11 @@ async function putState(req: Request, dev: Device, asked: string): Promise<Route
   if (delta > 0 && delta <= 12 * 60) {
     let words = text && to && from ? wordsBetween(text, from, to) : 0
     if (words > delta * 1000) words = 0  // a jump, not reading
-    writes.push(rest('reading_sessions', {
-      method: 'POST',
+    // Named after the report it goes on from: the device sometimes sends the same one twice at once, and those minutes count once.
+    writes.push(rest('reading_sessions?on_conflict=id', {
+      method: 'POST', prefer: 'resolution=ignore-duplicates',
       body: JSON.stringify({
-        id: crypto.randomUUID(), user_id: dev.user_id, book_id: id, kind: 'read', device: dev.tag, device_kind: 'ereader',
+        id: await idFrom(`${dev.id}|${asked}|${before}|${previous?.LastModified ?? ''}`), user_id: dev.user_id, book_id: id, kind: 'read', device: dev.tag, device_kind: 'ereader',
         started_at: new Date(when.getTime() - delta * 60_000).toISOString(), ended_at: when.toISOString(),
         seconds: delta * 60, words, pace_words: 0, pace_seconds: 0, updated_at: now.toISOString(),
       }),
@@ -594,6 +601,21 @@ async function words(dev: Device) {
   return wordsKept(rows, new Map(books.map(b => [b.id, b.title])))
 }
 
+// The summary of the reading. The sessions come added up by hour (a view of supabase/schema.sql): a Kobo reports every minute or so, a row each.
+async function summary(dev: Device, zone: number): Promise<Summary> {
+  const now = Date.now(), week = now - 7 * 864e5, mine = `user_id=eq.${dev.user_id}`, iso = (t: number) => q(new Date(t).toISOString())
+  const hours = 'reading_hours?select=book_id,hour,seconds,pace_words,pace_seconds'
+  const [books, device, recent, late] = await Promise.all([
+    rest<Rows>(`books?select=id,title,author,status,finished_at&${mine}&status=in.(reading,finished)`),
+    rest<Rows>(`kobo_books?select=book_id,kid,minutes:state->Statistics->SpentReadingMinutes&device_id=eq.${dev.id}`),
+    rest<Rows>(`${hours}&${mine}&hour=gte.${iso(lastMonday(now, zone))}`),
+    rest<Rows>(`reading_sessions?select=seconds&${mine}&started_at=gte.${iso(week - week % 36e5)}&started_at=lt.${iso(week)}`),
+  ])
+  const open = books.filter(b => b.status === 'reading').map(b => b.id)
+  const all = open.length ? await rest<Rows>(`${hours}&${mine}&book_id=in.(${open.join(',')})`) : []
+  return summaryOf({ books, device, hours: recent, late, all } as Parameters<typeof summaryOf>[0], now, zone)
+}
+
 async function talk(req: Request, dev: Device): Promise<Routed> {
   const said = readTalk(await req.json().catch(() => null))
   if (!said) return { res: json({ error: 'not understood' }, 400), note: 'not understood' }
@@ -601,12 +623,13 @@ async function talk(req: Request, dev: Device): Promise<Routed> {
   const named = [...new Set([said.book, ...said.marks.map(m => m.book), ...said.read.map(r => r.book)].filter((id): id is string => !!id))]
   const ours = new Map((await Promise.all(named.map(async id => [id, await bookId(dev, id)] as const))).filter((x): x is [string, string] => !!x[1]))
   const ids = [...new Set(ours.values())].filter(id => UUID.test(id)), open = said.book ? ours.get(said.book) ?? null : null
-  const [books, places, map, pace, kept, news] = await Promise.all([
+  const [books, places, map, pace, kept, sum, news] = await Promise.all([
     ids.length ? rest<{ id: string; sha256: string | null }[]>(`books?select=id,sha256&user_id=eq.${dev.user_id}&kepub_path=not.is.null&id=in.(${ids.join(',')})`) : [],
     open ? positionsOf(dev, [open]) : new Map<string, AtrilPosition>(),
     open ? kepubMap(dev.user_id, open) : null,
     paces(dev),
     said.words ? words(dev) : undefined,
+    said.zone === null ? undefined : summary(dev, said.zone).catch(e => { console.error('kobo: summary', e); return null }),       // the rest never waits for it to work
     // What the Kobo's own sync would bring: a book or a state changed, one that left, a place read elsewhere.
     Promise.all([last('books', dev, '&kepub_path=not.is.null'), last('deleted_books', dev), last('positions', dev, `&device=neq.${q(dev.tag)}`)]),
   ])
@@ -657,9 +680,10 @@ async function talk(req: Request, dev: Device): Promise<Routed> {
   if (rows.length) notes.push(`${rows.length} marks${whole ? `, ${whole} by whole sentences` : ''}`)
   if (said.gone.length) notes.push(`${said.gone.length} taken away`)
   if (timed.length) notes.push(`${timed.reduce((n, r) => n + r.pace_words, 0)} words timed`)
+  if (sum === null) notes.push('no summary')
   if (place) notes.push(`place of ${by ?? pos?.device}${place.newer ? '' : ', further on'}: kobo.${place.n} in ${place.file}`)
   return {
-    res: json({ atril: CONTRACT, done, place: place && { ...place, by }, pace, ...(kept ? { words: kept } : {}), library: news.join('|'), update }),
+    res: json({ atril: CONTRACT, done, place: place && { ...place, by }, pace, ...(kept ? { words: kept } : {}), ...(sum ? { summary: sum } : {}), library: news.join('|'), update }),
     note: `interface ${said.version}${notes.length ? `: ${notes.join('; ')}` : ''}`,
   }
 }

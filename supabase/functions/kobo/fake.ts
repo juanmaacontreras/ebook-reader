@@ -32,13 +32,13 @@ export class Fake {
     const method = init.method ?? 'GET', body = init.body ? JSON.parse(await new Response(init.body).text()) : null
     const prefer = new Headers(init.headers).get('prefer') ?? ''
     if (method === 'POST') { this.insert(name, Array.isArray(body) ? body : [body], u.searchParams.get('on_conflict')?.split(',') ?? null, prefer); return new Response(null, { status: 201 }) }
-    const found = this.table(name).filter(r => matches(r, u.searchParams))
+    const found = (name === 'reading_hours' ? byHour(this.table('reading_sessions')) : this.table(name)).filter(r => matches(r, u.searchParams))
     if (method === 'PATCH') { for (const r of found) this.update(name, r, body); return new Response(null, { status: 204 }) }
     if (method === 'DELETE') { this.tables[name] = this.table(name).filter(r => !found.includes(r)); return new Response(null, { status: 204 }) }
     const [by, down] = (u.searchParams.get('order') ?? '').split('.')
     if (by) found.sort((a, b) => compare(a[by], b[by]) * (down === 'desc' ? -1 : 1))
     const columns = u.searchParams.get('select')?.split(',')
-    return Response.json(found.slice(0, Number(u.searchParams.get('limit') ?? 1000)).map(r => columns ? Object.fromEntries(columns.map(c => [c, r[c] ?? null])) : r))
+    return Response.json(found.slice(0, Number(u.searchParams.get('limit') ?? 1000)).map(r => columns ? Object.fromEntries(columns.map(c => column(r, c))) : r))
   }
 
   private insert(name: string, rows: Row[], conflict: string[] | null, prefer: string) {
@@ -56,6 +56,24 @@ export class Fake {
   }
 }
 
+// "minutes:state->Statistics->SpentReadingMinutes": a name of its own for what is inside a column.
+function column(r: Row, asked: string): [string, unknown] {
+  const [, as, path] = /^(?:(\w+):)?(.+)$/.exec(asked)!
+  return [as ?? path, path.split('->').reduce((v, k) => v?.[k], r) ?? null]
+}
+
+// The view `reading_hours`.
+function byHour(rows: Row[]): Row[] {
+  const out = new Map<string, Row>()
+  for (const r of rows) {
+    const hour = r.started_at.slice(0, 13) + ':00:00+00:00', key = [r.user_id, r.book_id, hour].join()
+    const h = out.get(key) ?? { user_id: r.user_id, book_id: r.book_id, hour, seconds: 0, pace_words: 0, pace_seconds: 0 }
+    h.seconds += r.seconds; if (r.kind === 'read') { h.pace_words += r.pace_words; h.pace_seconds += r.pace_seconds }
+    out.set(key, h)
+  }
+  return [...out.values()]
+}
+
 const isTime = (v: unknown) => typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v)
 const compare = (a: unknown, b: unknown) => { const [x, y] = isTime(a) && isTime(b) ? [Date.parse(a as string), Date.parse(b as string)] : [a ?? '', b ?? '']; return (x as string) < (y as string) ? -1 : (x as string) > (y as string) ? 1 : 0 }
 
@@ -67,6 +85,7 @@ function matches(r: Row, asked: URLSearchParams): boolean {
     const yes = op === 'is' ? (value === 'null' ? v === null : String(v ?? false) === value)
       : op === 'eq' ? same(value) : op === 'neq' ? v !== null && !same(value) : op === 'in' ? value.slice(1, -1).split(',').some(same)
       : op === 'gt' ? v !== null && compare(isTime(v) ? v : Number(v), isTime(value) ? value : Number(value)) > 0
+      : op === 'gte' ? v !== null && compare(isTime(v) ? v : Number(v), isTime(value) ? value : Number(value)) >= 0
       : op === 'lt' ? v !== null && compare(isTime(v) ? v : Number(v), isTime(value) ? value : Number(value)) < 0
       : (() => { throw new Error(`the fake database doesn't know "${op}"`) })()
     if (yes === !!not) return false
