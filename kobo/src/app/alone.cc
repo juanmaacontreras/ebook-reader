@@ -60,7 +60,7 @@ static bool nextWord(ui::Rest *r) {
 
 void App::rests(Rest why) {
     if (minute) { killTimer(minute); minute = 0; }
-    if (book) keepPace(); if (why == Lent) keepPlace(); arriving = Act(); applyTheme(); restView = nickel::view(); rest = why;
+    under(true); if (book) keepPace(); if (why == Lent) keepPlace(); arriving = Act(); applyTheme(); restView = nickel::view(); rest = why;
     if (why == Lent && book) leaveBook();
     if (why == Asleep && !nextWord(&kept)) {
         kept = ui::Rest(); QVector<Book> all = library::books(); last = Book(); lastChapter.clear();
@@ -78,7 +78,7 @@ void App::rests(Rest why) {
 }
 
 void App::wakes() {
-    rest = Awake; restView = 0; lid->putAway(); applyTheme(); touched = false; if (book && ready) { timePage(); goOn(); } later(this, 1200, [this]() { if (marksDue) showMarks(); talk(pending()); });
+    rest = Awake; restView = 0; under(!base->isVisible()); lid->putAway(); applyTheme(); touched = false; if (book && ready) { timePage(); goOn(); } later(this, 1200, [this]() { if (marksDue) showMarks(); talk(pending()); });
     if (ours && where == SHELF) showShelf(false); else if (ours && where == SUMMARY) drawSummary(); else if (ours) base->redraw();        // it may be another day, or night
     noticeWaiting();
 }
@@ -90,8 +90,12 @@ void App::notice(const Strip &s, const char *what) {
     if (rest != Awake || asking) { waiting = s; waits = what; return; }
     if (choice) choiceOver(); else closeOver(); note = s; noted = what; if (!note.close && note.button.isEmpty()) note.close = [this]() { closeOver(); };
     over->show(Panel::Screen(), [this](Canvas &c) { return strip(c, note); }); over->outside = [this]() { closeOver(); };
+    if (note.goes) goesAlone();
     if (ours && where == SHELF && !base->outside) drawShelf();        // the shelf makes room for it
 }
+
+// What only tells doesn't wait to be answered: it goes in a while, or when the page is touched, which does what it always does.
+void App::goesAlone() { over->lets = true; int its = ++lines; later(this, 8000, [this, its]() { if (its == lines && over->lets) closeOver(); }); }
 void App::noticeWaiting() { if (waits.isEmpty()) return; Strip s = waiting; QByteArray what = waits.toLatin1(); waits.clear(); notice(s, what); }
 void App::noticeOver(const char *what) { if (waits == what) waits.clear(); if (noted == what && over->isVisible()) closeOver(); }
 

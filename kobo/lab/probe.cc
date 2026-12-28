@@ -2,6 +2,7 @@
 //   tree | treeall             the widgets that show, or all           objs         every object, by class and name
 //   battery N                  the battery says N %                    dialog TITLE|TEXT|YES[|NO]   one of Kobo's own questions
 //   emit SINGLETON METHOD      a method or signal of one of its objects, by the mangled name of the function that gives it
+//   peek CLASS OFFSET          the number that its widgets keep there, in hexadecimal (nickel.py calls -v tells the offsets)
 //   call FUNCTION [SINGLETON]  a function, by its mangled name         metas        the signals and slots of the classes listed in metas.txt
 #include <QtWidgets>
 #include <QMetaObject>
@@ -15,6 +16,7 @@ static void tree(QWidget *w, int d, QTextStream &o, bool all) {
     QRect g(w->mapToGlobal(QPoint(0, 0)), w->size());
     o << QString(d * 2, ' ') << w->metaObject()->className() << " #" << w->objectName() << " " << g.width() << "x" << g.height() << "+" << g.x() << "+" << g.y()
       << (w->isVisible() ? "" : " hidden") << " @" << QString::number((quintptr)w, 16);
+    for (int a = Qt::WA_KoboEpdScreenFlush; a <= Qt::WA_KoboDontFlushBackingStore; a++) if (w->testAttribute(Qt::WidgetAttribute(a))) o << " epd" << a;        // how it asks the e-ink to draw it
     if (QLabel *l = qobject_cast<QLabel *>(w)) if (!l->text().isEmpty()) o << " «" << l->text().left(60).replace("\n", "|") << "»";
     o << "\n";
     foreach (QObject *c, w->children()) if (QWidget *k = qobject_cast<QWidget *>(c)) if (!k->isWindow()) tree(k, d + 1, o, all);
@@ -39,6 +41,7 @@ static QString run(const QString &line) {
         QList<QObject *> l; l << qApp; foreach (QWidget *w, QApplication::topLevelWidgets()) l << w;
         for (int i = 0; i < l.size(); i++) { o << l[i]->metaObject()->className() << " #" << l[i]->objectName() << " @" << QString::number((quintptr)l[i], 16) << "\n"; l += l[i]->children(); }
     }
+    else if (a[0] == "peek") { foreach (QWidget *w, QApplication::allWidgets()) if (a.value(1) == w->metaObject()->className()) o << *(const int *)((const char *)w + a.value(2).toInt(0, 16)) << "\n"; }
     else if (a[0] == "battery") { void *h = ((void *(*)())dlsym(RTLD_DEFAULT, "_ZN15HardwareFactory14sharedInstanceEv"))(); QMetaObject::invokeMethod((QObject *)h, "battery_level", Q_ARG(int, a.value(1).toInt())); o << "told\n"; }
     else if (a[0] == "emit") { void *h = ((void *(*)())dlsym(RTLD_DEFAULT, a.value(1).toLatin1()))(); o << QMetaObject::invokeMethod((QObject *)h, a.value(2).toLatin1()) << "\n"; }     // emit SINGLETON METHOD
     else if (a[0] == "call") { void *h = a.size() > 2 ? ((void *(*)())dlsym(RTLD_DEFAULT, a.value(2).toLatin1()))() : 0; void *f = dlsym(RTLD_DEFAULT, a[1].toLatin1()); if (f) ((void (*)(void *, int))f)(h, a.value(3).toInt()); o << (f ? "called\n" : "no such function\n"); }     // call FUNCTION [SINGLETON]

@@ -88,8 +88,8 @@ struct hwtcon_update { uint32_t top, left, width, height, waveform, mode, marker
 static void log_update(const struct hwtcon_update *u)
 {
     static int fd = -2;
+    static int (*real)(const char *, int, ...);
     if (fd == -2) {
-        static int (*real)(const char *, int, ...);
         real = dlsym(RTLD_NEXT, "open");
         fd = real("/state/eink.log", O_WRONLY | O_CREAT | O_APPEND, 0644);
     }
@@ -99,6 +99,14 @@ static void log_update(const struct hwtcon_update *u)
     int n = snprintf(line, sizeof line, "%ld.%03ld %ux%u+%u+%u wf=%u %s marker=%u flags=0x%x dither=0x%x\n", (long)t.tv_sec, t.tv_nsec / 1000000,
                      u->width, u->height, u->left, u->top, u->waveform, u->mode ? "FULL" : "part", u->marker, u->flags, u->dither);
     if (write(fd, line, n) < 0) return;
+    // With a folder /state/frames (kobo.py eink), what the screen had then.
+    snprintf(line, sizeof line, "/state/frames/%u.raw", u->marker);
+    int in, out = real(line, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (out < 0) return;
+    static char part[1 << 16];
+    ssize_t got;
+    for (in = real("/state/fb0.raw", O_RDONLY); in >= 0 && (got = read(in, part, sizeof part)) > 0;) if (write(out, part, got) < 0) break;
+    close(in); close(out);
 }
 
 static int fb_ioctl(unsigned long req, void *arg)

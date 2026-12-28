@@ -5,7 +5,8 @@
   kobo.py new ID [KEY=VALUE…]      a Kobo with an account and two books of Atril, and the add-on just built. STOCK=1: without it;
                                    TZ=file: another clock (a /etc/localtime); the rest is for atril.ts (WORDS, HISTORY, PACKAGE, OLD)
   kobo.py do ID OUT.png STEP…      what a person does, and a picture with each "=" (the list, in README.md)
-  kobo.py log ID                   what the add-on said, and what it asked Atril for
+  kobo.py eink ID OUT.png "NAME: STEP; STEP"…   how many times the e-ink blinks at each act, and what it showed each time that it went over all of it
+kobo.py log ID                   what the add-on said, and what it asked Atril for
   kobo.py stop ID | start ID       off, and on again as it was
   kobo.py tests | gallery DIR      the C++ tests and every screen drawn with samples, on the Kobo's own Qt
 """
@@ -37,7 +38,8 @@ def ours():
     """What the simulated Kobo needs of ours, compiled once: the stand-in for its screen, and a look inside Nickel (probe.cc)."""
     src = max(os.path.getmtime(f'{HERE}/{f}') for f in ('inside/shim.c', 'probe.cc')); vm = f'{LAB}/vm'
     if not os.path.exists(f'{vm}/probe.tgz') or os.path.getmtime(f'{vm}/probe.tgz') < src:
-        os.makedirs(vm, exist_ok=True); [shutil.copy(f, vm) for f in (f'{HERE}/probe.cc', f'{HERE}/inside/shim.c', *(f'{KOBO}/NickelHook/{n}' for n in ('nh.c', 'nhplugin.h', 'nhplugin.json', 'NickelHook.h')))]
+        os.makedirs(vm, exist_ok=True); [shutil.copy(f, vm) for f in (f'{HERE}/probe.cc', f'{HERE}/inside/shim.c', *(f'{KOBO}/NickelHook/{n}' for n in ('nh.c', 'nhplugin.h', 'NickelHook.h')))]
+        open(f'{vm}/nhplugin.json', 'w').write('{"Keys": ["probe"]}')        # its own: of two with the same name, Qt loads only one
         tool('sh', '-ec', '''P=arm-nickel-linux-gnueabihf-; F="-O2 -march=armv7-a -mfpu=neon -mfloat-abi=hard -mthumb -fPIC -pthread"; Q="$(${P}pkg-config --cflags --libs Qt5Core Qt5Gui Qt5Widgets)"
             ${P}gcc $F -shared -o shim.so shim.c -ldl; moc nhplugin.h -o nhplugin.moc; ${P}gcc -std=gnu11 $F -c nh.c; ${P}g++ -xc++ -std=gnu++11 $F $Q -I. -c nhplugin.moc -o nhplugin.o; ${P}g++ -std=gnu++11 $F $Q -I. -c probe.cc
             D=root/usr/local/Kobo/imageformats; mkdir -p $D; ${P}g++ -shared -o $D/libprobe.so nh.o probe.o nhplugin.o -Wl,-soname,libprobe.so -Wl,-rpath,/usr/local/Kobo $Q -pthread -ldl; tar czf probe.tgz --owner=root --group=root -C root usr''', at=vm, check=True, stdout=subprocess.DEVNULL)
@@ -109,7 +111,7 @@ class Kobo:
         s.until(lambda: re.search(r'view: [A-Z]', s.text('onboard/.adds/atril/log'))) if own else s.still(); time.sleep(3)
 
     # --- what it shows
-    def screen(s): b = open(f'{s.at}/fb0.raw', 'rb').read(); return bytes((g * 150 + r * 77 + u * 29) >> 8 for u, g, r in zip(b[0::4], b[1::4], b[2::4]))
+    def screen(s, of='fb0.raw'): b = open(f'{s.at}/{of}', 'rb').read(); return bytes((g * 150 + r * 77 + u * 29) >> 8 for u, g, r in zip(b[0::4], b[1::4], b[2::4]))
     def still(s, limit=60):
         """Until something was drawn and it stays the same."""
         look = lambda: hashlib.md5(open(f'{s.at}/fb0.raw', 'rb').read()).digest(); last, since, t = None, time.time(), time.time()
@@ -174,6 +176,18 @@ class Kobo:
         elif what in ('place', 'mark', 'unmark', 'book', 'status', 'word', 'touch', 'slow', 'down'): s.atril(what, rest)
         else: sys.exit(f'no such step: {step}')
 
+    def eink(s, *acts):
+        """What each act sends to the e-ink: BLINK is the black one (the whole screen, GC16 or its dark GCK16), "whole" goes over all of it without (REAGL)"""
+        frames = f'{s.at}/frames'; shutil.rmtree(frames, ignore_errors=True); os.makedirs(frames)
+        for act in acts:
+            name, steps = act.split(':', 1); since = time.monotonic(); [s.do(x.strip()) for x in steps.split(';')]; said = []
+            for t, w, h, x, y, wf, mode, n in re.findall(r'([\d.]+) (\d+)x(\d+)\+(\d+)\+(\d+) wf=(\d+) (\w+) marker=(\d+)', s.text('eink.log')):
+                if float(t) < since: continue
+                full = mode == 'FULL'; blink = full and wf in ('2', '8'); said.append(f'{float(t) - since:.1f} s ' + ('BLINK' if blink else 'whole' if full else f'{w}x{h}+{x}+{y}'))
+                if full: s.shots.append(s.screen(f'frames/{n}.raw'))
+            print(f'{name:28} {sum("BLINK" in x for x in said)} | ' + ', '.join(said), flush=True)
+        shutil.rmtree(frames)
+
     def log(s):
         print('\n'.join(l for l in s.text('onboard/.adds/atril/log').split('\n') if ' view: ' not in l)); print('\n'.join(l[:700] for l in s.text('atril.log').split('\n') if '/atril' in l or l.startswith('   ->') or 'sync' in l)); print(s.text('onboard/.adds/atril/crash'))
 
@@ -213,10 +227,11 @@ def first():
 
 if __name__ == '__main__':
     a = sys.argv[1:]
-    if not a or a[0] not in ('build', 'tests', 'gallery', 'first', 'new', 'do', 'log', 'start', 'stop'): sys.exit(__doc__)
+    if not a or a[0] not in ('build', 'tests', 'gallery', 'first', 'new', 'do', 'eink', 'log', 'start', 'stop'): sys.exit(__doc__)
     if a[0] in ('build', 'tests', 'first'): sys.exit(globals()[a[0]]())
     if a[0] == 'gallery': sys.exit(gallery(a[1]))
     k = Kobo(a[1])
     if a[0] in ('new', 'start'): getattr(k, a[0])(a[2:])
     elif a[0] == 'do': [k.do(x) for x in a[3:]]; k.shots and k.picture(a[2])
+    elif a[0] == 'eink': k.eink(*a[3:]); k.shots and k.picture(a[2])
     else: getattr(k, a[0])()

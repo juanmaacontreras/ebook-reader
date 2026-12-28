@@ -69,9 +69,9 @@ HOOK(bool, askFinished, (const void *volume)) { if (!App::it) return real_askFin
 // Two fingers on the page don't change the letters: "Letra" does.
 HOOK(void, processPinch, (QWidget *view, void *gesture)) { if (!App::it) real_processPinch(view, gesture); }
 // The Kobo goes to sleep, off or runs out of battery: our screen goes over the one it shows for that.
-HOOK(void, showSleepView, (QObject *power)) { if (App::it) App::it->keepPlace(); real_showSleepView(power); if (App::it) App::it->rests(App::Asleep); }
-HOOK(void, showPowerOffView, (QObject *power)) { if (App::it) App::it->keepPlace(); real_showPowerOffView(power); unlink(STARTS); if (App::it) App::it->rests(App::Off); }
-HOOK(void, showBatteryLowView, (QObject *power)) { if (App::it) App::it->keepPlace(); real_showBatteryLowView(power); if (App::it) App::it->rests(App::Empty); }
+HOOK(void, showSleepView, (QObject *power)) { if (App::it) App::it->resting(); real_showSleepView(power); if (App::it) App::it->rests(App::Asleep); }
+HOOK(void, showPowerOffView, (QObject *power)) { if (App::it) App::it->resting(); real_showPowerOffView(power); unlink(STARTS); if (App::it) App::it->rests(App::Off); }
+HOOK(void, showBatteryLowView, (QObject *power)) { if (App::it) App::it->resting(); real_showBatteryLowView(power); if (App::it) App::it->rests(App::Empty); }
 // A cable to a PC: one keeps on reading, and the files are lent only if asked.
 HOOK(void, doPluggedConnection, (QObject *plug)) { if (App::it) App::it->plugged(true); else real_doPluggedConnection(plug); }
 // Its windows with nothing but an OK.

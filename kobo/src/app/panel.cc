@@ -13,14 +13,14 @@ static const qreal SCALE = 2;
 static const int HOLD = 500;                   // ms
 static const qreal NEAR = 10;                  // units: a finger that misses by this still counts
 
-Panel::Panel(QWidget *window) : QWidget(window), height(0), top(0), lid(0), down(false), used(false), dragging(false), pulling(false), apart(0), timer(0) {
+Panel::Panel(QWidget *window) : QWidget(window), lets(false), height(0), top(0), lid(0), down(false), used(false), dragging(false), pulling(false), apart(0), timer(0) {
     setAttribute(Qt::WA_OpaquePaintEvent); setAttribute(Qt::WA_NoSystemBackground); setAttribute(Qt::WA_AcceptTouchEvents);
     setFocusPolicy(Qt::NoFocus); hide();
 }
 
-void Panel::show(const Screen &s, const Sheet &over) { screen = s; sheet = over; height = 0; redraw(); }
+void Panel::show(const Screen &s, const Sheet &over) { lets = false; screen = s; sheet = over; height = 0; redraw(); }
 void Panel::showTop(const Screen &s, qreal h) { screen = s; sheet = Sheet(); height = h; redraw(); }
-void Panel::putAway() { screen = Screen(); sheet = Sheet(); outside = Act(); stretch = 0; spots.clear(); image = QImage(); down = false; hide(); }
+void Panel::putAway() { lets = false; screen = Screen(); sheet = Sheet(); outside = Act(); stretch = 0; spots.clear(); image = QImage(); down = false; hide(); }
 
 // What changed between two images of the same size: bands of rows, each as wide as its change.
 static QRegion changed(const QImage &a, const QImage &b) {

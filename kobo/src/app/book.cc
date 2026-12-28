@@ -26,7 +26,18 @@ void App::opened() {
     if (!talking) { reveal(); return; }
     QWidget *in = book; later(this, 1000, [this, in]() { if (book == in && !arriving) reveal(); });
 }
-void App::reveal() { if (!ours) return; ours = false; base->putAway(); atFile = N.fileIndex(book); atPage = N.chapterPage(book); timePage(); if (marksDue) showMarks(); }
+// Nickel counts the pages since the whole screen last blinked, and it blinks at 0. This page comes with that blink, which
+// cleans the shelf from under it, and not the first one turned; after that, the next is a chapter away.
+void App::reveal() {
+    if (!ours) return;
+    ours = false; if (N.blinkNow && N.blinkLater) N.blinkNow(book); later(this, 300, [this]() { calm(); });
+    base->putAway(); atFile = N.fileIndex(book); atPage = N.chapterPage(book); timePage(); if (marksDue) showMarks();
+}
+
+void App::calm() { if (book && N.blinkNow && N.blinkLater) { N.blinkNow(book); N.blinkLater(book); } }
+
+// Not drawing already when Nickel goes to its own first screen: ours comes over it, with one blink and not two.
+void App::closeBook() { under(false); N.closeBook(); later(this, 1500, [this]() { under(rest != Awake || !base->isVisible()); }); }
 
 void App::leaveBook() {
     keepPace(); keepPlace(); arriving = Act();
@@ -66,7 +77,7 @@ int App::chapterOf(int file, int at) const {
 void App::barAsked() { if (following) return; if (over->isVisible()) closeOver(); else if (book) showBar(); }
 
 void App::showBar() {
-    barOpen = true; bar.back = [this]() { keepPlace(); N.closeBook(); };
+    barOpen = true; bar.back = [this]() { keepPlace(); closeBook(); };
     bar.search = [this]() { showSearch(); }; bar.index = [this]() { showIndex(); }; bar.type = [this]() { showLetters(); };
     bar.move = [this](qreal at, bool done) {
         if (!book) return;

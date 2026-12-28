@@ -150,6 +150,11 @@ What it remembers, in `atril.json`: `places` (not told yet), `left` (the last pa
 - **Letters**: a book whose letters were never touched has no row in `content_settings`; it takes the last ones used
   (`ReadingSettings::getLastReadingAlignment()`). An empty alignment is the book's own.
 - **Qt 5.2.1**: a `QElapsedTimer` begins with whatever was in memory and may say that it is running: use `Stopwatch` (`panel.h`).
+- **Blinks**: the e-ink goes black for a moment when an update of the whole screen is GC16 (GCK16 in dark). A page turned is GLR16,
+  whole too but without it. `ReadingView` counts the pages since the last blink and blinks at 0: `forceFullUpdate()` puts it at 0,
+  `fullUpdateIncrement()` adds one, a chosen word and a new chapter take it back. Nickel goes on drawing its own views under ours, with
+  their blinks: `App::under(false)` stops it while a whole screen of ours covers them. So one on opening a book, one on coming back,
+  one on sleeping and one a chapter (how his Kobo is set). `kobo.py eink` counts them.
 - **Asleep, off**: `N3PowerWorkflowManager::showSleepView`, `showPowerOffView`, `showBatteryLowView`; waking removes the view, which arrives as
   a change of view. **Cable**: `PlugWorkflowManager::doPluggedConnection()` is taken; `onCancelAndConnect()` lends the storage;
   `aboutToConnect`, `aboutToUnplug`, `doneProcessing`; `HardwareInterface`'s `usb_*` and `battery_level(int)`.
@@ -184,7 +189,7 @@ It says that it does not spend more, not how long a charge lasts: compare both o
 Seen on his (`kobo_log`, 2026-12-28): the update from 1 to 2 by Wi-Fi, 53 s from the download to its first request; a state
 chosen on the shelf, in Atril at once; requests with nothing pending, 150-180 ms. Not seen yet:
 
-- The e-ink's ghosts and flashes, the light, the cable. His Kobo has `.adds/atril/log` since the first install, so it is being
+- The e-ink's ghosts (fewer blinks leave more of them), the light, the cable. His Kobo has `.adds/atril/log` since the first install, so it is being
   written: take it out once all is well.
 - How long closing the book or sleeping takes to reach the phone. In the simulator: 0.2-0.5 s with the Wi-Fi on; with the
   antenna off, 5 s, and 5 more until it is off again.
