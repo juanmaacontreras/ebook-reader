@@ -148,7 +148,9 @@
   against 0.15–0.3 s right after, measured from the PC. So a scheduled call hits
   `kobo/ping` every minute (`supabase/kobo.sql`, pg_cron + pg_net; no token, one small
   read, not logged), and the per-book map and text stay cached ten minutes, dropped
-  when the book's hash changes (`replaced`, index.ts). What is left is the firmware's:
+  when the book's hash changes (`replaced`, index.ts), and shared while they are being read: on 2026-12-28 the
+  real Kobo asked for its 542 highlights, each read its book's map, and some of those reads failed (5.4 s; 518 told,
+  the books that had a failed one again whole half a minute later). What is left is the firmware's:
   it reports its place about every 30 s while reading (median 27 s, 90 % under 140 s)
   and on closing, and asks for the place on opening a book and on waking.
 - **Debugging a real device**: `kobo_log` (every request, no token; reading-state

@@ -181,9 +181,11 @@ It says that it does not spend more, not how long a charge lasts: compare both o
 
 ## Only the device can tell
 
+Seen on his (`kobo_log`, 2026-12-28): the update from 1 to 2 by Wi-Fi, 53 s from the download to its first request; a state
+chosen on the shelf, in Atril at once; requests with nothing pending, 150-180 ms. Not seen yet:
+
 - The e-ink's ghosts and flashes, the light, the cable. His Kobo has `.adds/atril/log` since the first install, so it is being
   written: take it out once all is well.
-- Installing a version by Wi-Fi (rehearsed in the simulator with the two real packages).
 - How long closing the book or sleeping takes to reach the phone. In the simulator: 0.2-0.5 s with the Wi-Fi on; with the
   antenna off, 5 s, and 5 more until it is off again.
 - That the jump on waking arrives once the Wi-Fi is up, and how many seconds after (simulator: under 1 s from the connection).
