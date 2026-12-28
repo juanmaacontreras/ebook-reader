@@ -74,6 +74,8 @@ HOOK(void, doPluggedConnection, (QObject *plug)) { if (App::it) App::it->plugged
 HOOK(QWidget *, okDialog, ()) { QWidget *d = real_okDialog(); if (App::it) App::it->tells(d); return d; }
 HOOK(QWidget *, showOKDialog, (const QString &title, const QString &text)) { QWidget *d = real_showOKDialog(title, text); if (App::it) App::it->tells(d); return d; }
 HOOK(QWidget *, showErrorDialog, (const QString &title, const QString &text)) { QWidget *d = real_showErrorDialog(title, text); if (App::it) App::it->tells(d); return d; }
+// Kobo saw that the open book went on elsewhere, and asks whether to go there: Atril knows better.
+HOOK(QWidget *, showNewReadBookmarkDialog, ()) { QWidget *d = real_showNewReadBookmarkDialog(); if (App::it) App::it->resumes(d); return d; }
 // Kobo's own reminders and its search for a new version of itself: ours is made for the one that is here.
 HOOK(void, toast, (QObject *window, const QString &title, const QString &text, int ms)) { if (App::it) nickel::log("Kobo says: %s. %s", qPrintable(title), qPrintable(text)); else real_toast(window, title, text, ms); }
 HOOK(void, maybeRemindWifi, (const void *since)) { if (!App::it) real_maybeRemindWifi(since); }
@@ -100,6 +102,7 @@ static struct nh_hook hooks[] = {
     TAKE(okDialog, "_ZN25ConfirmationDialogFactory11getOKDialogEv"),
     TAKE(showOKDialog, "_ZN25ConfirmationDialogFactory12showOKDialogERK7QStringS2_"),
     TAKE(showErrorDialog, "_ZN25ConfirmationDialogFactory15showErrorDialogERK7QStringS2_"),
+    TAKE(showNewReadBookmarkDialog, "_ZN25ConfirmationDialogFactory25showNewReadBookmarkDialogEv"),
     TAKE(toast, "_ZN20MainWindowController5toastERK7QStringS2_i"),
     TAKE(maybeRemindWifi, "_ZN18WifiReminderDialog9maybeShowERK9QDateTime"),
     TAKE(addUpgradeCheck, "_ZN10SyncClient15addUpgradeCheckEbi"),

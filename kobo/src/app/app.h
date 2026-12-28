@@ -1,9 +1,11 @@
 // Decides what is on the screen: listens to Nickel, reads the library and shows the screens of ui/. One class, in parts:
 // app.cc (the library and what goes where), alone.cc (what comes by itself: sleep, cable, battery, Kobo's questions), settings.cc, book.cc (over the page), page.cc (what the page has besides words),
-// marks.cc (words and phrases) and search.cc.
+// marks.cc (words and phrases), search.cc and atril.cc (the link with Atril).
 #pragma once
 #include <QObject>
 #include <QPointer>
+#include "../atril/pace.h"
+#include "../atril/talk.h"
 #include "../nickel/letters.h"
 #include "../ui/screens.h"
 #include "library.h"
@@ -32,6 +34,7 @@ public:
     void rests(Rest why);
     void plugged(bool toPc);                               // a cable that charges
     void tells(QWidget *dialog);                           // Kobo made a window that only tells something
+    void resumes(QWidget *dialog);                         // Kobo asks whether to go on where the book was left elsewhere
 
 protected:
     bool eventFilter(QObject *o, QEvent *e);
@@ -68,7 +71,7 @@ private:
     int chapterOf(int file, int at) const;                 // the entry of the index a place belongs to
     void readContents(); void showIndex(); void openChapter(int i); void showLetters();
     void needText(const ui::Act &then);                    // reads the book's words once
-    int minutes(int words) const;
+    int minutes(int words, const QString &language) const;
 
     // marks.cc
     void choiceOver(); void mark(bool marked);             // nothing is chosen any more; keeps what is chosen, or lets go of it
@@ -76,6 +79,13 @@ private:
     // page.cc
     void showNote(const Words::Note &note, int part);
     void drawPicture(bool fast = false);
+
+    // atril.cc
+    void talk(bool news = false); void heard(const atril::Answer &a, const QString &asked, const QStringList &marks);
+    void goOn(const atril::Answer::Place &p); void followed(const QString &by = QString()); void arrived();
+    QString chapterName(int file, bool inText) const;      // "Capítulo 54", or its title; inText: as the middle of a sentence says it
+    void unmarked(const QString &id); int paceIn(const QString &language) const; void timePage(); void keepPace();
+    void offerVersion(); void getVersion();
 
     // search.cc
     void showSearch(); void drawKeys(); void search(); void showResults(); void drawResults(); void openHit(int i); void showHit(); void leaveHits();
@@ -94,4 +104,6 @@ private:
     void *lamp;                                            // Nickel's light
     QElapsedTimer opening;                                 // since a book was touched
     bool ours, barOpen, following, refreshing, taking, stale, swallow; int minute;        // ours: the shelf is what shows; following: a link; refreshing: the shelf is about to be read again; taking: the page's image is being made; stale: it has to be; swallow: this finger isn't for the page
+    bool talking, again, touched; QString turnedAt, bringing, askedFor; QElapsedTimer answered; int atFile, atPage; QPointer<QWidget> resume; ui::Act arriving;      // touched: he turned a page since the book was opened or the Kobo woke up; turnedAt: when the page that shows was; bringing: what the sync that runs is to bring; arriving: what to do once at the place read elsewhere; askedFor, answered: the book of the last talk and how long ago it was; atFile, atPage: the page that shows
+    atril::Pace pace; QSharedPointer<Words> chapter;       // how fast he reads, by the text of the chapter that is open
 };

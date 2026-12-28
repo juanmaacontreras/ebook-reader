@@ -22,7 +22,7 @@ void later(QObject *owner, int ms, const Act &act) {
     QObject::connect(t, &QTimer::timeout, [t, act]() { t->deleteLater(); act(); }); t->start(ms);
 }
 
-App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new Panel(window)), top(new Panel(window)), lid(new Panel(window)), book(0), where(SHELF), keyed(false), searched(false), syncing(false), syncFailed(false), turns(0), letters(0), hit(0), resultsPage(1), allBook(false), rest(Awake), zoom(1), lamp(0), ours(false), barOpen(false), following(false), refreshing(false), taking(false), stale(false), swallow(false), minute(0) {
+App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new Panel(window)), top(new Panel(window)), lid(new Panel(window)), book(0), where(SHELF), keyed(false), searched(false), syncing(false), syncFailed(false), turns(0), letters(0), hit(0), resultsPage(1), allBook(false), rest(Awake), zoom(1), lamp(0), ours(false), barOpen(false), following(false), refreshing(false), taking(false), stale(false), swallow(false), minute(0), talking(false), again(false), touched(false) {
     it = this; if (!loadFonts()) nickel::log("the letters didn't load");
     Panel::page = [this]() { return pageImage(); };
     home.cover = library::cover; home.go = [this](int p) { home.page = p; drawShelf(); };
@@ -77,7 +77,7 @@ Status App::status() const {
 
 void App::readBooks() { books = library::books(); if (!books.isEmpty() && books[0].state == Reading) fill(&books[0]); }
 void App::fill(Book *b, QString *chapter) const {
-    library::Contents c = library::contents(b->id); if (c.total > 0) b->minutes = minutes((1 - b->read) * c.total);
+    library::Contents c = library::contents(b->id); if (c.total > 0) b->minutes = minutes((1 - b->read) * c.total, c.language);
     if (!chapter) return;
     QString at; library::ask("SELECT ChapterIDBookmarked FROM content WHERE ContentID = ? AND ContentType = '6'", QVariantList() << b->id, [&at](QSqlQuery &q) { at = q.value(0).toString().section('#', 0, 0); });
     int file = -1; for (int i = 0; i < c.files.size() && !at.isEmpty(); i++) if (c.files[i] == at || c.files[i].endsWith('!' + at.section('/', -1)) || c.files[i].endsWith('/' + at.section('/', -1))) file = i;
@@ -89,7 +89,7 @@ void App::fill(Book *b, QString *chapter) const {
 void App::showShelf(bool flash) {
     ours = true; where = SHELF; applyTheme(); readBooks(); home.card = 0; home.shelf.clear(); home.page = 1;
     if (!minute) minute = startTimer(1000 * (60 - QTime::currentTime().second()) + 200);
-    drawShelf(flash);
+    drawShelf(flash); offerVersion();
 }
 
 void App::drawShelf(bool flash) {
@@ -99,7 +99,7 @@ void App::drawShelf(bool flash) {
     if (!rest.isEmpty() && rest[0].state == Reading) { card = rest[0]; rest.remove(0); home.card = &card; }
     int first = home.card ? Home::FIRST : Home::NEXT, n = rest.size();
     home.pages = 1 + qMax(0, n - first + Home::NEXT - 1) / Home::NEXT; home.page = qBound(1, home.page, home.pages);
-    home.shelf = home.page == 1 ? rest.mid(0, first) : rest.mid(first + (home.page - 2) * Home::NEXT, Home::NEXT);
+    home.notice = over->isVisible(); home.shelf = home.page == 1 ? rest.mid(0, first) : rest.mid(first + (home.page - 2) * Home::NEXT, Home::NEXT);
     home.status = status();
     base->show([this](Canvas &c) {
         if (books.isEmpty()) { ui::status(c, home.status, home.settings); message(c, "book", say::emptyTitle(), say::emptyText()); } else ui::home(c, home);

@@ -1,6 +1,7 @@
 // The words of a book, out of its own file: to search them, to tell how much is left and to find a place by the name both
 // Kobo and Atril give it, the sentence ("kobo.N.M": the piece M of the sentence N of that file).
 #pragma once
+#include <QHash>
 #include <QSharedPointer>
 #include <QString>
 #include <QStringList>
@@ -21,6 +22,15 @@ public:
     static void read(QObject *owner, const QString &book, const QStringList &ids, const std::function<void(QSharedPointer<Words>)> &done);
     static QSharedPointer<Words> readNow(const QString &path, const QStringList &ids);
     static QString fileOf(const QString &book);            // where Kobo keeps it
+    static QString insideOf(const QString &id);            // the file of the book that an id of Kobo's names: "OEBPS/c1.xhtml"
+
+    // Its places as Atril names them, EPUB CFIs: the path to a stretch of text in the chapter's document and the letters of it
+    // before that place, "/4/2/6/1:14". What the conversion for the Kobo added to the document isn't counted.
+    struct Spot { QString path; int letters; };
+    typedef QHash<QPair<int, int>, Spot> Spots;            // of each piece "kobo.N.M" of a file
+    static Spots spots(const QString &path, const QString &id);
+    static Spots spotsIn(const QByteArray &page);
+    static QString spot(const Spots &s, int n, int m, int offset);      // empty: there is no such piece
 
     // What a link of the page `from` leads to, when it is a note (its number and its text); without text it leads elsewhere in the book.
     struct Note { QString mark, text; };

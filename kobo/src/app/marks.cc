@@ -31,7 +31,7 @@ void App::chosen(QObject *selection) {
     foreach (QObject *o, kobos("InlineDictionaryView")) static_cast<QWidget *>(o)->hide();
     if (!book || chosenText.isEmpty()) return;
     if (over->isVisible()) closeOver();
-    choice = selection; QObject *menu = menuOf(selection); bool marked = menu && N.chosenMark && !N.chosenMark(menu).isEmpty(); page = QImage();
+    pace.disturb(); choice = selection; QObject *menu = menuOf(selection); bool marked = menu && N.chosenMark && !N.chosenMark(menu).isEmpty(); page = QImage();
     over->outside = [this]() { choiceOver(); };
     if (chosenText.contains(' ')) {
         Act go = [this, marked]() { mark(marked); };
@@ -62,6 +62,7 @@ void App::mark(bool marked) {
         store::set("words", words);
     }
     if (choice && !marked && N.markChosen) N.markChosen(choice, false);
-    if (choice && marked && N.unmarkChosen) if (QObject *menu = menuOf(choice)) N.unmarkChosen(menu);
+    if (choice && marked && N.unmarkChosen) if (QObject *menu = menuOf(choice)) { if (N.chosenMark) unmarked(N.chosenMark(menu)); N.unmarkChosen(menu); }
+    if (atril::isBook(bookId)) later(this, 3000, [this]() { talk(true); });         // one may be marking several
     choiceOver();
 }

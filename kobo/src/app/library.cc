@@ -29,7 +29,7 @@ bool ask(const QString &sql, const QVariantList &values, const Row &row) {
 }
 
 struct Dated { ui::Book book; QString date; int group; };
-static bool sooner(const Dated &a, const Dated &b) { return a.group != b.group ? a.group < b.group : a.date > b.date; }
+static bool sooner(const Dated &a, const Dated &b) { return a.group != b.group ? a.group < b.group : a.date != b.date ? a.date > b.date : a.book.title.localeAwareCompare(b.book.title) < 0; }
 
 QVector<ui::Book> books() {
     QVector<Dated> l;
@@ -90,6 +90,7 @@ Contents contents(const QString &book) {
     ask("SELECT ContentID, WordCount FROM content WHERE ContentType = '9' AND BookID = ? ORDER BY VolumeIndex", QVariantList() << book, [&](QSqlQuery &q) {
         at[q.value(0).toString()] = c.files.size(); c.files << q.value(0).toString(); before << c.total; int w = q.value(1).toInt(); c.words << w; c.total += qMax(0, w);
     });
+    ask("SELECT Language FROM content WHERE ContentID = ? AND ContentType = '6'", QVariantList() << book, [&c](QSqlQuery &q) { c.language = q.value(0).toString(); });
     ask("SELECT Title, ChapterIDBookmarked, Depth FROM content WHERE ContentType = '899' AND BookID = ? ORDER BY VolumeIndex", QVariantList() << book, [&](QSqlQuery &q) {
         Entry e; e.title = q.value(0).toString().simplified(); e.place = q.value(1).toString(); e.depth = q.value(2).toInt() - 1; e.words = -1;
         e.before = at.contains(e.place.section('#', 0, 0)) ? before[at[e.place.section('#', 0, 0)]] : -1; c.entries << e;

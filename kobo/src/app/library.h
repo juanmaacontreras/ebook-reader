@@ -20,7 +20,7 @@ QImage toPanel(const QImage &from);                         // in the sixteen gr
 
 // The index of a book. `place` is the text file it begins in; words, what it holds until the next entry (-1: not counted).
 struct Entry { QString title, place; int depth, words, before; };  // before: words of the book up to here
-struct Contents { QVector<Entry> entries; QStringList files; QVector<int> words; int total; Contents() : total(0) {} };
+struct Contents { QVector<Entry> entries; QStringList files; QVector<int> words; int total; QString language; Contents() : total(0) {} };
 Contents contents(const QString &book);
 
 }

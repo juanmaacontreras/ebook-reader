@@ -12,7 +12,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 LOOK = Path.home() / 'projects/estilo/src/estilo'
 FONT = '/usr/share/fonts/Adwaita/AdwaitaSans-Regular.ttf'
 USED = '''back forward close check search settings list type sun moon warm wifi wifi-good wifi-fair wifi-weak lock phone trash update
-bolt usb undo highlighter caps erase battery-low battery-charging book clock power user'''.split()
+bolt usb undo highlighter caps erase battery-low battery-charging book clock power user screen tablet'''.split()
 names = tomllib.loads((LOOK / 'icons.toml').read_text())['icons']
 
 def num(v): return re.sub(r'\.?0+$', '', f'{v:.3f}') if '.' in f'{v:.3f}' else str(v)

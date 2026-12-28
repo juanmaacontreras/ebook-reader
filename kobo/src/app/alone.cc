@@ -25,7 +25,7 @@ void App::listenAlone() {
 
 // --- asleep, off, out of battery, lent to the PC -----------------------------------------------------------------------------
 
-struct Marked { QString text, book, title, file; };
+struct Marked { QString text, book, title, file, chapter; };
 static bool isWord(const QString &s) { if (s.isEmpty() || s.size() > 24) return false; foreach (QChar c, s) if (!c.isLetter() && c != '-') return false; return true; }
 static bool byHash(const Marked &a, const Marked &b) { return qHash(a.book + a.text) < qHash(b.book + b.text); }
 
@@ -36,12 +36,18 @@ static bool nextWord(ui::Rest *r) {
         static const QRegularExpression EDGES("^\\W+|\\W+$", QRegularExpression::UseUnicodePropertiesOption);
         Marked m; m.text = q.value(0).toString().remove(EDGES); m.book = q.value(1).toString(); m.title = q.value(2).toString().trimmed(); m.file = q.value(3).toString(); if (isWord(m.text)) l << m;
     });
+    // And the ones kept on other devices (atril.cc).
+    foreach (const QVariant &v, store::get("wordsElsewhere").toList()) {
+        QVariantMap w = v.toMap(); Marked m; m.text = w["text"].toString(); m.book = w["book"].toString(); m.title = w["title"].toString(); m.chapter = w["chapter"].toString(); bool have = !isWord(m.text);
+        foreach (const Marked &o, l) if (o.book == m.book && !o.text.compare(m.text, Qt::CaseInsensitive)) have = true;
+        if (!have) l << m;
+    }
     if (l.isEmpty()) return false;
     std::sort(l.begin(), l.end(), byHash); uint last = store::get("lastWord").toUInt(); int at = 0; while (at < l.size() && qHash(l[at].book + l[at].text) <= last) at++;
     for (int tries = 0; tries < qMin(6, l.size()); tries++) {
         const Marked &m = l[(at + tries) % l.size()]; QVariantMap k = known.value(m.book + '|' + m.text).toMap();
         if (k.isEmpty()) {                                 // kept before us, or on another device: what it means, once
-            Meaning found = App::look(m.text); library::Contents c = library::contents(m.book); QString chapter; int file = c.files.indexOf(m.file);
+            Meaning found = App::look(m.text); library::Contents c = library::contents(m.book); QString chapter = m.chapter; int file = m.file.isEmpty() ? -1 : c.files.indexOf(m.file);
             foreach (const library::Entry &e, c.entries) { int f = c.files.indexOf(e.place.section('#', 0, 0)); if (f >= 0 && f <= file) chapter = e.title; }
             k["word"] = found.empty() ? m.text : found.word; k["meaning"] = found.senses.value(0); k["chapter"] = chapter; known[m.book + '|' + m.text] = k; store::set("words", known);
         }
@@ -53,7 +59,7 @@ static bool nextWord(ui::Rest *r) {
 
 void App::rests(Rest why) {
     if (minute) { killTimer(minute); minute = 0; }
-    applyTheme(); restView = nickel::view(); rest = why;
+    if (book) keepPace(); arriving = Act(); applyTheme(); restView = nickel::view(); rest = why;
     if (why == Lent && book) leaveBook();
     if (why == Asleep && !nextWord(&kept)) {
         kept = ui::Rest(); QVector<Book> all = library::books(); last = Book(); lastChapter.clear();
@@ -71,7 +77,7 @@ void App::rests(Rest why) {
 }
 
 void App::wakes() {
-    rest = Awake; restView = 0; lid->putAway(); applyTheme();
+    rest = Awake; restView = 0; lid->putAway(); applyTheme(); touched = false; if (book) timePage(); later(this, 1200, [this]() { talk(); });
     if (ours && where == SHELF) showShelf(false);
     if (!waits.isEmpty()) { ui::Strip s = waiting; QByteArray what = waits.toLatin1(); waits.clear(); notice(s, what); }
 }
@@ -83,6 +89,7 @@ void App::notice(const Strip &s, const char *what) {
     if (rest != Awake) { waiting = s; waits = what; return; }
     closeOver(); note = s; noted = what; if (!note.close && note.button.isEmpty()) note.close = [this]() { closeOver(); };
     over->show(Panel::Screen(), [this](Canvas &c) { return strip(c, note); }); over->outside = [this]() { closeOver(); };
+    if (ours && where == SHELF && !base->outside) drawShelf();        // the shelf makes room for it
 }
 void App::noticeOver(const char *what) { if (waits == what) waits.clear(); if (noted == what && over->isVisible()) closeOver(); }
 
@@ -119,7 +126,7 @@ void App::asks(QWidget *d) {
     if (!nickel::is(d, "ConfirmationDialog")) { nickel::log("Kobo's window: %s %s", d->metaObject()->className(), qPrintable(d->objectName())); return; }
     d->setFixedSize(0, 0); QPointer<QWidget> dialog(d);        // it is there and it waits for its answer, but takes no room
     later(this, 0, [this, dialog]() {
-        if (!dialog || !dialog->isVisible() || !N.yesOf || !N.noOf) return;
+        if (!dialog || !dialog->isVisible() || !N.yesOf || !N.noOf || dialog == resume) return;
         Ask a; a.yes = plain(N.yesOf(dialog)); a.no = plain(N.noOf(dialog)); QStringList texts;
         foreach (QLabel *l, dialog->findChildren<QLabel *>()) { QString t = plain(l); if (l->isVisibleTo(dialog) && !t.isEmpty() && l != N.yesOf(dialog) && l != N.noOf(dialog)) texts << t; }
         a.question = texts.value(0); a.text = QStringList(texts.mid(1)).join(" "); bool single = a.yes.isEmpty() || a.no.isEmpty(), yes = !a.yes.isEmpty(), only = dialog == told;       // yes: which one a single button is

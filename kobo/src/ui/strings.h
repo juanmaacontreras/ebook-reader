@@ -49,9 +49,14 @@ SAY(highlight, "Resaltar") SAY(unhighlight, "Quitar resaltado") SAY(back, "Volve
 SAY(soFar, "Hasta donde leíste") SAY(wholeBook, "Todo el libro") SAY(space, "espacio")
 SAY(notSoFar, "No aparece hasta donde leíste.") SAY(notFound, "No aparece en el libro.") SAY(searching, "Buscando…")
 
-// read somewhere else. `where`: "phone", "tablet", "pc"
-inline QString readOn(const QString &where) { return where == "tablet" ? "Seguiste en la tablet" : where == "pc" ? "Seguiste en la PC" : "Seguiste en el celular"; }
-inline QString wereAt(const QString &chapter) { return "Acá ibas por " + chapter; }
+// read somewhere else. `where`: "phone", "tablet", "pc" or nothing
+inline QString readOn(const QString &where) { return where == "tablet" ? "Seguiste en la tablet" : where == "pc" ? "Seguiste en la PC" : where == "phone" ? "Seguiste en el celular" : "Seguiste en otro dispositivo"; }
+inline QString wereAt(const QString &place) { return "Acá ibas por " + place; }
+inline QString theChapter(const QString &number) { return QString::fromUtf8("el capítulo ") + number; }
+inline QString thePage(int n) { return QString::fromUtf8("la página ") + number(n); }
+inline QString quoted(const QString &title) { return QString::fromUtf8("«") + title + QString::fromUtf8("»"); }
+inline QString chapter(const QString &number) { return QString::fromUtf8("Capítulo ") + number; }
+inline QString pageOf(const QString &chapter, int n) { return chapter + QString::fromUtf8(", página ") + number(n); }
 
 // settings
 SAY(settings, "Ajustes") SAY(brightness, "Brillo") SAY(nightWarmth, "Luz cálida de noche") SAY(warmth, "Calidez")
@@ -76,6 +81,7 @@ SAY(toStockText, "El Kobo se reinicia. Tus libros y tu lugar no cambian. Para vo
 SAY(restart, "Reiniciar") SAY(cancel, "Cancelar")
 SAY(offTitle, "Apagado") SAY(offText, "Mantené apretado el botón para encenderlo.")
 SAY(emptyBattery, "Sin batería") SAY(emptyBatteryText, "Conectá el cargador.")
+SAY(updateFailed, "No se pudo actualizar") SAY(updateFailedText, "Probá de nuevo en un rato.")
 SAY(updating, "Actualizando") SAY(updatingText, "El Kobo se reinicia solo. No lo apagues.")
 SAY(looking, "Revisando tus libros") SAY(lookingText, "Un momento.")
 SAY(onPc, "Conectado a la PC") SAY(onPcText, "Para volver a leer, expulsalo en la PC y desconectá el cable.")

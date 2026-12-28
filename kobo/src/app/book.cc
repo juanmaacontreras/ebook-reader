@@ -3,6 +3,7 @@
 #include "../nickel/nickel.h"
 #include "../ui/strings.h"
 #include "app.h"
+#include "store.h"
 
 using namespace ui;
 using nickel::N;
@@ -10,23 +11,27 @@ using nickel::N;
 static const int KEEP_WAY_BACK = 12;                       // page turns after which a jump is where one reads
 
 void App::enterBook(QWidget *view) {
-    book = view; bookId = nickel::openBook(); way = Way(); turns = 0; text.clear(); hits.clear(); readContents();
-    Act show = [this, view]() { if (book != view || !ours) return; ours = false; base->putAway(); };
+    book = view; bookId = nickel::openBook(); way = Way(); turns = 0; text.clear(); chapter.clear(); hits.clear(); readContents(); touched = false; arriving = Act(); pace.begin(paceIn(contents.language));
+    turnedAt.clear(); library::ask("SELECT DateLastRead FROM content WHERE ContentID = ? AND ContentType = '6'", QVariantList() << bookId, [this](QSqlQuery &q) { turnedAt = q.value(0).toString(); });
+    Act show = [this, view]() { if (book != view || !ours) return; ours = false; base->putAway(); atFile = N.fileIndex(book); atPage = N.chapterPage(book); timePage(); talk(); };
     nickel::listen(view, "readerDoneLoading()", [this, show](void **) { later(this, 0, show); });
     nickel::listen(view, "pageChanged(int)", [this](void **) { later(this, 0, [this]() { turned(); }); });
     later(this, 6000, show);                               // a book that never says it is ready
 }
 
-void App::leaveBook() { closeOver(); if (!ours) base->putAway(); book = 0; bookId.clear(); letters = 0; text.clear(); hits.clear(); }
+void App::leaveBook() { keepPace(); arriving = Act(); if (!store::get("read").toList().isEmpty()) later(this, 2000, [this]() { talk(true); }); closeOver(); if (!ours) base->putAway(); book = 0; bookId.clear(); letters = 0; text.clear(); chapter.clear(); hits.clear(); }
 
 void App::turned() {
     if (!book) return;
-    page = QImage();
-    if (way.page && ++turns > KEEP_WAY_BACK) way = Way();
+    page = QImage(); int file = N.fileIndex(book), at = N.chapterPage(book); if (ours || (file == atFile && at == atPage)) return;       // it is still being opened, or only drawn again
+    atFile = file; atPage = at;
+    turnedAt = QDateTime::currentDateTimeUtc().toString("yyyy-MM-dd'T'HH:mm:ss.zzz'Z'");
+    if (arriving) { arrived(); return; }
+    touched = true; timePage(); if (way.page && ++turns > KEEP_WAY_BACK) way = Way();
     if (barOpen) drawBar();
 }
 
-void App::closeOver() { barOpen = false; over->outside = Act(); over->putAway(); top->putAway(); page = QImage(); }
+void App::closeOver() { barOpen = false; over->outside = Act(); over->putAway(); top->putAway(); page = QImage(); pace.disturb(); if (home.notice && ours && where == SHELF && !base->outside) drawShelf(); }
 void App::whole(const Panel::Screen &s) { closeOver(); base->show(s); }
 void App::backToPage() { base->putAway(); }
 
@@ -37,7 +42,8 @@ void App::needText(const Act &then) {
 
 // --- the bar ---------------------------------------------------------------------------------------------------------------
 
-int App::minutes(int words) const { return qMax(1, qRound(words / 230.)); }
+// At the pace Atril measured in all his devices, or at a usual one.
+int App::minutes(int words, const QString &language) const { int pace = paceIn(language); return qMax(1, qRound(words / (pace ? double(pace) : 230.))); }
 
 int App::chapterOf(int file, int at) const {
     int best = -1; (void)at;
@@ -72,7 +78,7 @@ void App::fillBar() {
     if (way.page || contents.total <= 0) return;
     int read = qreal(p - 1) / qMax(1, all) * contents.total;                 // Nickel's pages all have the same words
     int end = contents.total; for (int i = c + 1; c >= 0 && i < contents.entries.size(); i++) if (contents.entries[i].before > read) { end = contents.entries[i].before; break; }
-    bar.left = say::leftInChapter(minutes(end - read)); bar.right = say::leftInBook(minutes(contents.total - read));
+    bar.left = say::leftInChapter(minutes(end - read, contents.language)); bar.right = say::leftInBook(minutes(contents.total - read, contents.language));
 }
 
 void App::drawBar() {
@@ -123,7 +129,7 @@ static void split(const QString &whole, QString *number, QString *title) {
 
 void App::readContents() {
     contents = library::contents(bookId); chapters = Index();
-    foreach (const library::Entry &e, contents.entries) { Chapter c; split(e.title, &c.number, &c.title); c.minutes = e.words < 0 ? -1 : minutes(e.words); c.depth = e.depth; chapters.chapters << c; }
+    foreach (const library::Entry &e, contents.entries) { Chapter c; split(e.title, &c.number, &c.title); c.minutes = e.words < 0 ? -1 : minutes(e.words, contents.language); c.depth = e.depth; chapters.chapters << c; }
 }
 
 void App::showIndex() {

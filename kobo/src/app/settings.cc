@@ -61,7 +61,7 @@ void App::fillSettings() {
 void App::syncNow() {
     if (syncing || !N.syncer || !N.sync) return;
     if (!nickel::wifiOn()) { showNetworks(); return; }     // there is nothing to sync with
-    syncing = true; syncFailed = false; settingsChanged(); N.sync(N.syncer());
+    syncing = true; syncFailed = false; settingsChanged(); N.sync(N.syncer()); talk(true);
 }
 
 void App::settingsChanged() { if (!ours || base->outside) return; if (where == SETTINGS) { fillSettings(); base->redraw(); } else if (where == NETWORKS) drawNetworks(); }
@@ -70,7 +70,7 @@ void App::listenToKobo() {
     QObject *w = N.wireless ? N.wireless() : 0, *i = N.internet ? N.internet() : 0, *s = N.syncer ? N.syncer() : 0;
     static const char *const CHANGES[] = { "scanningFinished()", "networkConnected()", "networkDisconnected()", "wifiEnabled(bool)" };
     for (int k = 0; k < 4; k++) nickel::listen(w, CHANGES[k], [this, k](void **) { if (!k) searched = true; later(this, 0, [this]() { settingsChanged(); }); });
-    nickel::listen(i, "internetIsAccessible()", [this](void **) { joined(true); });
+    nickel::listen(i, "internetIsAccessible()", [this](void **) { joined(true); later(this, 500, [this]() { talk(); }); });
     nickel::listen(i, "joinFailed()", [this](void **) { joined(false); });
     nickel::listen(i, "connectingFailed()", [this](void **) { joined(false); });
     nickel::listen(w, "networkFailedToConnect()", [this](void **) { joined(false); });
@@ -79,6 +79,8 @@ void App::listenToKobo() {
         later(this, 0, [this]() {
             nickel::Options o(N.appPrefs); QDateTime last = o.at() && N.lastSync ? N.lastSync(o.at()) : QDateTime(); syncing = false;
             syncFailed = !last.isValid() || last.secsTo(QDateTime::currentDateTime()) > 120; settingsChanged(); libraryChanged();
+            if (!bringing.isEmpty() && !syncFailed) store::set("library", bringing);
+            bringing.clear();
         });
     });
 }

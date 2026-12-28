@@ -93,10 +93,8 @@ void parse(const QByteArray &page, Words::File *f) {
     bool in = false; foreach (const QChar &c, f->text) { bool s = c.isSpace(); if (!s && !in) f->words++; in = !s; }
 }
 
-// "…epub!OEBPS!c1.xhtml", or "…epub!!OEBPS/c1.xhtml" in a link: OEBPS/c1.xhtml
-QString insideOf(const QString &id) { QString s = id.section('!', 1).replace('!', '/').section('#', 0, 0); while (s.startsWith('/')) s.remove(0, 1); return s; }
 QByteArray pageOf(const Zip &z, const QString &id) {
-    QString inside = insideOf(id); QByteArray page = z.read(inside.toUtf8());
+    QString inside = Words::insideOf(id); QByteArray page = z.read(inside.toUtf8());
     return page.isEmpty() ? z.read(QByteArray::fromPercentEncoding(inside.toUtf8())) : page;
 }
 
@@ -156,6 +154,8 @@ public:
 };
 }
 
+// "…epub!OEBPS!c1.xhtml", or "…epub!!OEBPS/c1.xhtml" in a link
+QString Words::insideOf(const QString &id) { QString s = id.section('!', 1).replace('!', '/').section('#', 0, 0); while (s.startsWith('/')) s.remove(0, 1); return s; }
 QString Words::fileOf(const QString &book) { return book.startsWith("file://") ? book.mid(7) : library::ROOT + "/.kobo/kepub/" + book; }
 
 QSharedPointer<Words> Words::readNow(const QString &path, const QStringList &ids) {
@@ -221,6 +221,38 @@ int Words::atWord(int file, int word) const {
     const QString &t = files[file].text; int n = 0; bool in = false;
     for (int i = 0; i < t.size(); i++) { bool s = t[i].isSpace(); if (!s && !in && n++ == word) return i; in = !s; }
     return 0;
+}
+
+// --- the same places for Atril ---------------------------------------------------------------------------------------------------
+
+Words::Spots Words::spots(const QString &path, const QString &id) { return spotsIn(pageOf(Zip(path), id)); }
+QString Words::spot(const Spots &s, int n, int m, int offset) { Spots::const_iterator i = s.find(qMakePair(n, m)); return i == s.end() ? QString() : i->path + ':' + QString::number(i->letters + offset); }
+
+// Elements have even numbers and the text between them odd ones, whatever pieces it was cut into (foliate-js, epubcfi.js).
+Words::Spots Words::spotsIn(const QByteArray &page) {
+    struct Level { int elements, letters; };               // of an element that is open: those it has so far, and the letters since the last one
+    Spots r; QVector<Level> levels; QVector<bool> open; QString text; const char *p = page.constData(), *end = p + page.size();       // open: whether each tag is of the original document
+    while (p < end) {
+        if (*p != '<') {
+            const char *to = (const char *)memchr(p, '<', end - p); if (!to) to = end;
+            if (!levels.isEmpty()) { text.resize(0); decode(p, to, &text); levels.last().letters += text.size(); }
+            p = to; continue;
+        }
+        if (!strncmp(p, "<!--", 4)) { const char *q = strstr(p, "-->"); p = q ? q + 3 : end; continue; }
+        if (!strncmp(p, "<![CDATA[", 9)) { const char *q = strstr(p, "]]>"); if (!q) break; if (!levels.isEmpty()) levels.last().letters += QString::fromUtf8(p + 9, q - p - 9).size(); p = q + 3; continue; }
+        const char *to = (const char *)memchr(p, '>', end - p); if (!to) break;
+        if (p[1] == '!' || p[1] == '?') { p = to + 1; continue; }
+        if (p[1] == '/') { if (open.isEmpty()) break; if (open.last()) levels.remove(levels.size() - 1); open.remove(open.size() - 1); p = to + 1; continue; }
+        QByteArray tag = QByteArray::fromRawData(p, to - p); bool empty = to[-1] == '/', span = tag.startsWith("<span") && tag.contains("koboSpan"), ours = span || tag.contains("id=\"book-columns\"") || tag.contains("id=\"book-inner\"");
+        if (span && !levels.isEmpty()) {
+            int k = tag.indexOf("\"kobo."), dot = k < 0 ? -1 : tag.indexOf('.', k + 6);
+            if (dot > 0) { QString path; for (int i = 1; i < levels.size(); i++) path += '/' + QString::number(levels[i - 1].elements * 2); Spot s = { path + '/' + QString::number(levels.last().elements * 2 + 1), levels.last().letters }; r.insert(qMakePair(atoi(tag.constData() + k + 6), atoi(tag.constData() + dot + 1)), s); }
+        }
+        if (!ours) { if (!levels.isEmpty()) { levels.last().elements++; levels.last().letters = 0; } if (!empty) { Level l = { 0, 0 }; levels << l; } }
+        if (!empty) open << !ours;
+        p = to + 1;
+    }
+    return r;
 }
 
 // --- searching -------------------------------------------------------------------------------------------------------------------
