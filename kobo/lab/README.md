@@ -33,7 +33,7 @@ and unprivileged user namespaces with `binfmt_misc` (Linux 6.7 or newer).
 | `cable plug add`, `cable ac add`, `cable plug remove` | a PC, a charger, nothing |
 | `place {"book":"luz","section":2,"sentence":9}` | read on the phone (`"ago"`: seconds) |
 | `mark {"book":"luz","section":1,"sentence":3}`, `unmark {"id":…}` | highlighted on the phone (`"words"`: only those of the sentence), and taken away |
-| `book {"book":NAME}`, `status {"book":…,"status":"to_read"}`, `word {"book":…,"text":…}` | a book added, its state changed, a word kept |
+| `book {"book":NAME}`, `status {"book":…,"status":"to_read"}`, `name {"book":…,"title":…,"author":…}`, `word {"book":…,"text":…}` | a book added, its state or its name changed, a word kept |
 | `touch {"book":"luz"}` | Kobo's own cloud says that the marks of that book changed. What it is sent is in the log (`cloud.ts`) |
 | `slow {"ms":3000}`, `down {"down":true}` | Atril answers late, or not at all |
 | `probe WHAT` | looks inside Nickel, or calls one of its functions: the list is at the top of `probe.cc` |

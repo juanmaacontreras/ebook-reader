@@ -481,3 +481,6 @@
   pantallas enteros": coming back to the shelf blinked twice and opening a book blinked the shelf first, because Nickel went on
   drawing under ours. Now once each. And "apareció un cartel pero quedó ahí, la única forma es tocar volver": "Seguiste en…" goes after
   8 s, or when the page is touched, which turns it as always. The way back stays in the bar.
+- **2026-12-28 — Version 4: a book has one name.** "El nombre del libro no coincide con el de Atril": the Kobo said "El conde de
+  Montecristo (13/20) (Spanish Edition)", as inside the file, and Atril the name he gave it. Ours now shows Atril's, and a new one
+  arrives by itself.

@@ -7,6 +7,7 @@
 #include <QVariant>
 #include <algorithm>
 #include "../nickel/nickel.h"
+#include "store.h"
 
 namespace library {
 
@@ -31,12 +32,16 @@ bool ask(const QString &sql, const QVariantList &values, const Row &row) {
 struct Dated { ui::Book book; QString date; int group; };
 static bool sooner(const Dated &a, const Dated &b) { return a.group != b.group ? a.group < b.group : a.date != b.date ? a.date > b.date : a.book.title.localeAwareCompare(b.book.title) < 0; }
 
+QString titleOf(const QString &book, const QString &koboSays) { QString t = store::get("names").toMap().value(book).toMap()["title"].toString(); return t.isEmpty() ? koboSays.trimmed() : t; }
+
 QVector<ui::Book> books() {
+    const QVariantMap names = store::get("names").toMap();
     QVector<Dated> l;
     ask("SELECT ContentID, Title, Attribution, Subtitle, ReadStatus, ___PercentRead, DateLastRead, COALESCE(DateAdded, DateCreated, ''), DateCreated FROM content "
         "WHERE ContentType = '6' AND BookID IS NULL AND ___UserID IS NOT NULL AND ___UserID <> '' AND IsDownloaded IN ('true', '1', 1) "
-        "AND COALESCE(Accessibility, 0) NOT IN (4, 6) AND MimeType LIKE '%epub%'", QVariantList(), [&l](QSqlQuery &q) {
-        Dated d; ui::Book &b = d.book; b.id = q.value(0).toString(); b.title = q.value(1).toString().trimmed(); b.author = q.value(2).toString().trimmed();
+        "AND COALESCE(Accessibility, 0) NOT IN (4, 6) AND MimeType LIKE '%epub%'", QVariantList(), [&l, &names](QSqlQuery &q) {
+        Dated d; ui::Book &b = d.book; b.id = q.value(0).toString(); b.title = titleOf(b.id, q.value(1).toString()); b.author = q.value(2).toString().trimmed();
+        if (names.contains(b.id)) b.author = names[b.id].toMap()["author"].toString();
         // "Dumas, Alexandre" is a librarian's way; a summary's author is what it is about
         QStringList name = b.author.split(", "); if (name.size() == 2 && !name[0].contains(' ')) b.author = name[1] + ' ' + name[0];
         b.state = ui::State(qBound(0, q.value(4).toInt(), 2)); b.read = b.state == ui::Finished ? 1 : qBound(0, q.value(5).toInt(), 100) / 100.;

@@ -22,7 +22,7 @@ void later(QObject *owner, int ms, const Act &act) {
     QObject::connect(t, &QTimer::timeout, [t, act]() { t->deleteLater(); act(); }); t->start(ms);
 }
 
-App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new Panel(window)), top(new Panel(window)), lid(new Panel(window)), book(0), where(SHELF), keyed(false), searched(false), syncing(false), syncFailed(false), turns(0), letters(0), hit(0), resultsPage(1), allBook(false), rest(Awake), zoom(1), lamp(0), ours(false), barOpen(false), following(false), refreshing(false), taking(false), stale(false), swallow(false), minute(0), lines(0), talking(false), again(false), behind(false), tries(0), ready(false), touched(false), moved(false), away(false), atFile(0), atPage(0), trip(0), keeping(false), keepMore(false), keptHere(false), marksDue(false), rounds(0) {
+App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new Panel(window)), top(new Panel(window)), lid(new Panel(window)), book(0), where(SHELF), keyed(false), searched(false), syncing(false), syncFailed(false), turns(0), letters(0), hit(0), resultsPage(1), allBook(false), rest(Awake), zoom(1), lamp(0), ours(false), barOpen(false), following(false), refreshing(false), taking(false), stale(false), swallow(false), minute(0), lines(0), talking(false), again(false), behind(false), tries(0), ready(false), touched(false), moved(false), away(false), atFile(0), atPage(0), trip(0), keeping(false), keepMore(false), keptHere(false), marksDue(false), naming(false), rounds(0) {
     it = this; if (!loadFonts()) nickel::log("the letters didn't load");
     Panel::page = [this]() { return pageImage(); };
     home.cover = library::cover; home.go = [this](int p) { home.page = p; drawShelf(); };

@@ -40,6 +40,9 @@ struct Answer {
 };
 Answer read(const QByteArray &body);
 
+struct Name { QString title, author; };        // of a book, as he has it in Atril
+Name nameIn(const QByteArray &body);           // out of what the function answers when it is asked for a book's data, as Kobo's shop would
+
 bool isBook(const QString &id);                // one of Atril's: Kobo names them by a UUID, and by their file the ones copied by cable
 
 }

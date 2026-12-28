@@ -51,6 +51,8 @@ static void talk() {
     SAME(a.summary["days"].toList().size(), 8); SAME(a.summary["finished"].toMap()["last"].toList()[0].toMap()["title"].toString(), QString("Moby Dick"));
 
     // An Atril that doesn't know this interface, one of another time, and no answer at all.
+    atril::Name its = atril::nameIn("[{\"Title\":\" El conde de Montecristo \",\"Contributors\":[\"Alexandre Dumas\",\"Auguste Maquet\"]}]"); SAME(its.title, QString("El conde de Montecristo")); SAME(its.author, QString("Alexandre Dumas, Auguste Maquet"));
+    OK(atril::nameIn("[]").title.isEmpty()); OK(atril::nameIn("<html>").title.isEmpty()); OK(atril::nameIn("{\"Title\":1}").title.isEmpty());
     OK(!atril::read("{}").ok); OK(!atril::read("{\"atril\":2,\"done\":[]}").ok); OK(!atril::read("").ok); OK(!atril::read("<html>").ok);
     atril::Answer least = atril::read("{\"atril\":1,\"update\":null,\"pace\":{\"es\":9000}}"); OK(least.ok); OK(least.places.isEmpty()); OK(least.marks.isEmpty()); OK(least.since.isEmpty()); SAME(least.update.n, 0); OK(!least.toldWords); OK(least.pace.isEmpty()); OK(least.summary.isEmpty());
     // What can't be a place or a mark isn't one.

@@ -47,4 +47,10 @@ Answer read(const QByteArray &body) {
     return a;
 }
 
+Name nameIn(const QByteArray &body) {
+    QJsonObject o = QJsonDocument::fromJson(body).array().at(0).toObject(); Name n; n.title = o["Title"].toString().trimmed(); QStringList by;
+    foreach (const QJsonValue &v, o["Contributors"].toArray()) by << v.toString().trimmed();
+    n.author = by.join(", "); return n;
+}
+
 }

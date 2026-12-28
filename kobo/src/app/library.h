@@ -14,6 +14,7 @@ bool ask(const QString &sql, const QVariantList &values, const Row &row);
 
 // Every downloaded book: the ones being read, the ones to read and the finished ones, each group by its last date.
 QVector<ui::Book> books();
+QString titleOf(const QString &book, const QString &koboSays);       // as he has it in Atril: Kobo keeps the one that came inside the file
 
 QImage cover(const ui::Book &b, int width, int height);    // in the design's units
 void forgetCovers();
