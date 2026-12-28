@@ -74,6 +74,15 @@ QString define(const QString &word) {
     QSharedPointer<QObject> d; N.dictionaryNow(&d); return d ? N.define(d.data(), word, false) : QString();
 }
 
+Dictionary::Dictionary(const QString &book) : ok(false) {
+    if (!N.dictionaryNow || !N.dictionaryOpen || !N.dictionaryOf || !N.openDictionary || !N.dictionaryGone) return;
+    N.dictionaryNow(&parser); if (!parser) return;
+    N.dictionaryOpen(before.at(), parser.data()); Volume v; QString db; N.volumeById(v.at(), &book, &db);
+    if (N.volumeValid(v.at())) { Room<16> its; N.dictionaryOf(its.at(), v.at()); ok = N.openDictionary(parser.data(), its.at()); N.dictionaryGone(its.at()); }
+    if (N.volumeGone) N.volumeGone(v.at());
+}
+Dictionary::~Dictionary() { if (parser) { N.openDictionary(parser.data(), before.at()); N.dictionaryGone(before.at()); } }
+
 Options::Options(void *kind) : ok(kind && N.device && N.prefsNew && N.prefsGone) {
     if (!ok) return;
     N.prefsNew(prefs.at(), N.device(), false); *(void **)prefs.at() = (char *)kind + 2 * sizeof(void *);     // as the constructors of its kinds do

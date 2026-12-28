@@ -12,7 +12,7 @@ static const int KEEP_WAY_BACK = 12;                       // page turns after w
 
 void App::enterBook(QWidget *view) {
     book = view; bookId = nickel::openBook(); way = Way(); turns = 0; text.clear(); chapter.clear(); hits.clear(); readContents(); touched = false; arriving = Act(); pace.begin(paceIn(contents.language));
-    turnedAt.clear(); library::ask("SELECT DateLastRead FROM content WHERE ContentID = ? AND ContentType = '6'", QVariantList() << bookId, [this](QSqlQuery &q) { turnedAt = q.value(0).toString(); });
+    turnedAt.clear(); library::ask("SELECT DateLastRead FROM content WHERE ContentID = ? AND ContentType = '6' AND DateLastRead IS NOT DateCreated", QVariantList() << bookId, [this](QSqlQuery &q) { turnedAt = q.value(0).toString(); });
     Act show = [this, view]() { if (book != view || !ours) return; ours = false; base->putAway(); atFile = N.fileIndex(book); atPage = N.chapterPage(book); timePage(); talk(); };
     nickel::listen(view, "readerDoneLoading()", [this, show](void **) { later(this, 0, show); });
     nickel::listen(view, "pageChanged(int)", [this](void **) { later(this, 0, [this]() { turned(); }); });

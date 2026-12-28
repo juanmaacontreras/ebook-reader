@@ -33,14 +33,15 @@ static bool sooner(const Dated &a, const Dated &b) { return a.group != b.group ?
 
 QVector<ui::Book> books() {
     QVector<Dated> l;
-    ask("SELECT ContentID, Title, Attribution, Subtitle, ReadStatus, ___PercentRead, DateLastRead, COALESCE(DateAdded, DateCreated, ''), ImageId FROM content "
+    ask("SELECT ContentID, Title, Attribution, Subtitle, ReadStatus, ___PercentRead, DateLastRead, COALESCE(DateAdded, DateCreated, ''), DateCreated FROM content "
         "WHERE ContentType = '6' AND BookID IS NULL AND ___UserID IS NOT NULL AND ___UserID <> '' AND IsDownloaded IN ('true', '1', 1) "
         "AND COALESCE(Accessibility, 0) NOT IN (4, 6) AND MimeType LIKE '%epub%'", QVariantList(), [&l](QSqlQuery &q) {
         Dated d; ui::Book &b = d.book; b.id = q.value(0).toString(); b.title = q.value(1).toString().trimmed(); b.author = q.value(2).toString().trimmed();
         // "Dumas, Alexandre" is a librarian's way; a summary's author is what it is about
         QStringList name = b.author.split(", "); if (name.size() == 2 && !name[0].contains(' ')) b.author = name[1] + ' ' + name[0];
         b.state = ui::State(qBound(0, q.value(4).toInt(), 2)); b.read = b.state == ui::Finished ? 1 : qBound(0, q.value(5).toInt(), 100) / 100.;
-        QString read = q.value(6).toString(); b.fresh = b.state == ui::ToRead && read.isEmpty() && b.read == 0;
+        QString read = q.value(6).toString(); if (read == q.value(8).toString()) read.clear();        // what the sync gives a book that nobody opened
+        b.fresh = b.state == ui::ToRead && read.isEmpty() && b.read == 0;
         d.group = b.state == ui::Reading ? 0 : b.state == ui::ToRead ? 1 : 2; d.date = d.group == 1 || read.isEmpty() ? q.value(7).toString() : read; l << d;
     });
     std::sort(l.begin(), l.end(), sooner);

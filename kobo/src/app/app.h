@@ -52,7 +52,7 @@ private:
     double light() const; void setLight(qreal at, bool done);
 
     // alone.cc
-    void listenAlone(); void wakes(); void cover(Rest why); void notice(const ui::Strip &s, const char *what); void noticeOver(const char *what); void batteryIs(int level);
+    void listenAlone(); void wakes(); void cover(Rest why); void notice(const ui::Strip &s, const char *what); void noticeWaiting(); void noticeOver(const char *what); void batteryIs(int level);
     void sheet(const Panel::Sheet &s, const ui::Act &outside); void asks(QWidget *dialog); void answer(QWidget *dialog, bool yes);
 
     // settings.cc
@@ -74,7 +74,7 @@ private:
     int minutes(int words, const QString &language) const;
 
     // marks.cc
-    void choiceOver(); void mark(bool marked);             // nothing is chosen any more; keeps what is chosen, or lets go of it
+    void choiceOver(bool gone = false); void mark(bool marked);        // nothing is chosen any more (gone: nor marked); keeps what is chosen, or lets go of it
 
     // page.cc
     void showNote(const Words::Note &note, int part);

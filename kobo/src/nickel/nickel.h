@@ -65,9 +65,14 @@ typedef Room<128> Prefs;     // ReadingSettings, PowerSettings, ApplicationSetti
     X(QString, chosenMark, (const QObject *menu), "_ZNK23SelectionMenuController15currentBookmarkEv") \
     X(void, markChosen, (QObject *, bool), "_ZN19SelectionController13saveHighlightEb") \
     X(void, choiceOver, (QObject *), "_ZN19SelectionController14clearSelectionEv") \
+    X(void, redrawMark, (QObject *), "_ZN19SelectionController15refreshBookmarkEv") \
     X(void, unmarkChosen, (QObject *menu), "_ZN23SelectionMenuController15removeHighlightEv") \
     X(void, dictionaryNow, (QSharedPointer<QObject> *ret), "_ZN16DictionaryParser14sharedInstanceEv") \
     X(QString, define, (const QObject *dictionary, const QString &word, bool japanese), "_ZNK16DictionaryParser11htmlForWordERK7QStringb") \
+    X(void, dictionaryOpen, (void *ret, const QObject *dictionary), "_ZNK16DictionaryParser16activeDictionaryEv") \
+    X(void, dictionaryOf, (void *ret, const void *volume), "_ZN16DictionaryParser17defaultDictionaryERK6Volume") \
+    X(bool, openDictionary, (QObject *dictionary, const void *which), "_ZN16DictionaryParser10initializeERK10Dictionary") \
+    X(void, dictionaryGone, (void *), "_ZN10DictionaryD1Ev") \
     /* a picture on it */ \
     X(QPoint, fingerAt, (const void *gesture), "_ZNK10TapGesture8positionEv") \
     X(void, hit, (void *ret, const QObject *reader, const QPoint &at), "_ZNK10WebkitView13hitTestGlobalERK6QPoint") \
@@ -198,6 +203,15 @@ void setState(const QString &volumeId, int state);     // 0 to read (from its be
 bool picture(const QPoint &at, QImage *image, QString *caption);    // the one under a finger on the page
 
 QString define(const QString &word);                   // what the open dictionary writes about a word, exactly as it is written
+// Opens the dictionary that Kobo would use for a book, and leaves open the one that was when it goes. `ok`: this Kobo has it.
+class Dictionary {
+public:
+    explicit Dictionary(const QString &book);
+    ~Dictionary();
+    bool ok;
+private:
+    QSharedPointer<QObject> parser; Room<16> before; Q_DISABLE_COPY(Dictionary)
+};
 
 // Nickel's settings: `kind` is N.powerPrefs or N.readingPrefs. Null when this version of Nickel has none.
 class Options {

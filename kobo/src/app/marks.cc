@@ -48,8 +48,9 @@ void App::chosen(QObject *selection) {
     over->show(Panel::Screen(), [this](Canvas &c) { return ui::word(c, word); });
 }
 
-void App::choiceOver() {
+void App::choiceOver(bool gone) {
     closeOver();
+    if (choice && !gone && N.redrawMark) N.redrawMark(choice);          // Kobo takes a mark off the page while it is chosen
     if (choice && N.choiceOver) N.choiceOver(choice);
     choice = 0;
 }
@@ -64,5 +65,5 @@ void App::mark(bool marked) {
     if (choice && !marked && N.markChosen) N.markChosen(choice, false);
     if (choice && marked && N.unmarkChosen) if (QObject *menu = menuOf(choice)) { if (N.chosenMark) unmarked(N.chosenMark(menu)); N.unmarkChosen(menu); }
     if (atril::isBook(bookId)) later(this, 3000, [this]() { talk(true); });         // one may be marking several
-    choiceOver();
+    choiceOver(marked);
 }

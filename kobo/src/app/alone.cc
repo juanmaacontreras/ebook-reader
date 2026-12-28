@@ -47,6 +47,7 @@ static bool nextWord(ui::Rest *r) {
     for (int tries = 0; tries < qMin(6, l.size()); tries++) {
         const Marked &m = l[(at + tries) % l.size()]; QVariantMap k = known.value(m.book + '|' + m.text).toMap();
         if (k.isEmpty()) {                                 // kept before us, or on another device: what it means, once
+            nickel::Dictionary its(m.book); if (!its.ok) continue;
             Meaning found = App::look(m.text); library::Contents c = library::contents(m.book); QString chapter = m.chapter; int file = m.file.isEmpty() ? -1 : c.files.indexOf(m.file);
             foreach (const library::Entry &e, c.entries) { int f = c.files.indexOf(e.place.section('#', 0, 0)); if (f >= 0 && f <= file) chapter = e.title; }
             k["word"] = found.empty() ? m.text : found.word; k["meaning"] = found.senses.value(0); k["chapter"] = chapter; known[m.book + '|' + m.text] = k; store::set("words", known);
@@ -79,18 +80,19 @@ void App::rests(Rest why) {
 void App::wakes() {
     rest = Awake; restView = 0; lid->putAway(); applyTheme(); touched = false; if (book) timePage(); later(this, 1200, [this]() { talk(); });
     if (ours && where == SHELF) showShelf(false);
-    if (!waits.isEmpty()) { ui::Strip s = waiting; QByteArray what = waits.toLatin1(); waits.clear(); notice(s, what); }
+    noticeWaiting();
 }
 
 // --- one line at the bottom ------------------------------------------------------------------------------------------------------
 
-// One at a time, over the page or the shelf; touching anything else puts it away.
+// One at a time, over the page or the shelf; touching anything else puts it away. A question goes first.
 void App::notice(const Strip &s, const char *what) {
-    if (rest != Awake) { waiting = s; waits = what; return; }
-    closeOver(); note = s; noted = what; if (!note.close && note.button.isEmpty()) note.close = [this]() { closeOver(); };
+    if (rest != Awake || asking) { waiting = s; waits = what; return; }
+    if (choice) choiceOver(); else closeOver(); note = s; noted = what; if (!note.close && note.button.isEmpty()) note.close = [this]() { closeOver(); };
     over->show(Panel::Screen(), [this](Canvas &c) { return strip(c, note); }); over->outside = [this]() { closeOver(); };
     if (ours && where == SHELF && !base->outside) drawShelf();        // the shelf makes room for it
 }
+void App::noticeWaiting() { if (waits.isEmpty()) return; Strip s = waiting; QByteArray what = waits.toLatin1(); waits.clear(); notice(s, what); }
 void App::noticeOver(const char *what) { if (waits == what) waits.clear(); if (noted == what && over->isVisible()) closeOver(); }
 
 void App::batteryIs(int level) {
@@ -133,7 +135,8 @@ void App::asks(QWidget *d) {
         nickel::log("Kobo %s: %s | %s | %s | %s", only ? "says" : "asks", qPrintable(a.question), qPrintable(a.text), qPrintable(a.no), qPrintable(a.yes));
         if (single && only && !(opening.isValid() && opening.elapsed() < 10000)) { answer(dialog, yes); return; }
         if (single) { a.yes = yes ? a.yes : a.no.isEmpty() ? "OK" : a.no; a.no.clear(); } else yes = true;
-        a.onYes = [this, dialog, yes]() { asking = 0; closeOver(); if (dialog) answer(dialog, yes); }; a.onNo = [this, dialog]() { asking = 0; closeOver(); if (dialog) answer(dialog, false); };
+        Act over = [this]() { asking = 0; closeOver(); later(this, 1000, [this]() { noticeWaiting(); }); };
+        a.onYes = [this, dialog, yes, over]() { over(); if (dialog) answer(dialog, yes); }; a.onNo = [this, dialog, over]() { over(); if (dialog) answer(dialog, false); };
         sheet([a](Canvas &c) { return ask(c, a); }, !single ? a.onNo : only ? a.onYes : Act([]() { })); asking = dialog;
     });
 }
