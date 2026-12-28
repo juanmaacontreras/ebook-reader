@@ -247,7 +247,7 @@ bool join(const QString &name, const QString &key = QString(), const QString &us
 int bars();                                            // of the network in use
 
 // Calls `act` when `from` gives a signal, by its written form: "pageChanged(int)". False if it has no such signal.
-typedef std::function<void(void **args)> Heard;
+typedef std::function<void(void **args)> Heard;                                        // args: 0 if the signal came from another thread
 bool listen(QObject *from, const char *signal, const Heard &act);
 
 void log(const char *format, ...) __attribute__((format(printf, 1, 2)));

@@ -1,6 +1,9 @@
 #include "nickel.h"
 #include <QApplication>
+#include <QCoreApplication>
+#include <QEvent>
 #include <QMetaMethod>
+#include <QThread>
 #include <cstdarg>
 #include <cstdio>
 #include <ctime>
@@ -103,16 +106,18 @@ bool here(QString *file, int *n, int *m, int *offset) {
     *n = p.value(0).toInt(); *m = qMax(1, p.value(1).toInt()); return *n > 0;
 }
 
-// As QSignalSpy does it: a receiver with one method more than QObject's, connected by number.
+// As QSignalSpy does it: a receiver with one method more than QObject's, connected by number. Some signals come from Nickel's
+// other threads (its sync): those are heard a moment later, in the one that draws, and without their arguments.
 class Listener : public QObject {
 public:
     Listener(QObject *from, const Heard &act) : QObject(from), act(act) {}
     int qt_metacall(QMetaObject::Call call, int id, void **args) {
         id = QObject::qt_metacall(call, id, args);
         if (id < 0 || call != QMetaObject::InvokeMetaMethod) return id;
-        if (id == 0) { Heard a = act; a(args); }
+        if (id == 0) { if (QThread::currentThread() != thread()) QCoreApplication::postEvent(this, new QEvent(QEvent::User)); else { Heard a = act; a(args); } }
         return id - 1;
     }
+    void customEvent(QEvent *) { Heard a = act; a(0); }
     Heard act;
 };
 bool listen(QObject *from, const char *signal, const Heard &act) {

@@ -14,7 +14,7 @@ using nickel::N;
 
 void App::listenAlone() {
     QObject *h = N.hardware ? N.hardware() : 0, *p = N.plug ? N.plug() : 0;
-    nickel::listen(h, "battery_level(int)", [this](void **a) { int level = *static_cast<int *>(a[1]); later(this, 0, [this, level]() { batteryIs(level); }); });
+    nickel::listen(h, "battery_level(int)", [this](void **a) { int level = a ? *static_cast<int *>(a[1]) : status().battery; later(this, 0, [this, level]() { batteryIs(level); }); });
     nickel::listen(h, "usb_ac_plugged()", [this](void **) { later(this, 1500, [this]() { plugged(false); }); });
     static const char *const GONE[] = { "usb_ac_unplugged()", "usb_unplugged()" };
     for (int i = 0; i < 2; i++) nickel::listen(h, GONE[i], [this](void **) { later(this, 0, [this]() { noticeOver("cable"); if (ours && where == SHELF && rest == Awake) drawShelf(); }); });
