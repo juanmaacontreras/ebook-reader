@@ -473,6 +473,7 @@
 - **2026-12-28 — Small things, fast.** "A veces pido boludeces y tarda un montón." What he asks for, checked where it changed, and
   published; what else is noticed is offered in one line. First here, then in his other projects.
   - GitHub builds only what changed: 14 of the ~20 minutes of any change were its two whole builds of every app. A branch packs the
-    apps only if what packs them changed; `main`, what changed since it was last published. The Kobo's package has its own release.
+    apps only if what packs them changed; `main`, what changed since it was last published. The Kobo's package has its own release:
+    a change of it waits for GitHub about 3 minutes in all.
   - `Cargo.lock` is in the repo: without it each build took newer versions of its libraries and compiled over a hundred again.
     They only move with `cargo update`, now and then.

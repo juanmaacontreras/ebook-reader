@@ -12,6 +12,7 @@ python kobo/lab/kobo.py do a out.png = "tap 408 280" +6 = "tap 1000 800" +1 =   
 python kobo/lab/kobo.py log a           # what the add-on said, and what it asked Atril for
 python kobo/lab/kobo.py stop a
 python kobo/lab/kobo.py tests           # the C++ tests, on the Kobo's own Qt
+python kobo/lab/nickel.py find WORDS    # inside Kobo's program: its functions, what each calls (`calls`), who calls it (`who`)
 python kobo/lab/window.py               # the same in a window, for the user to try it with the mouse (PySide6)
 ```
 
