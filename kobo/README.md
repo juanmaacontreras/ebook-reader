@@ -13,13 +13,13 @@ docker run --rm -v "$PWD:$PWD" -w "$PWD" ghcr.io/pgaskin/nickeltc:1 make -j8 gal
 make test                                                                               # what needs no Kobo; g++ and Qt 5
 ```
 
-CI does the three on every push (`.github/workflows/build.yml`, job `kobo`) and leaves the package and the drawings as artifacts.
+CI does the three when something here changed (`.github/workflows/build.yml`, job `kobo`) and leaves the package and the drawings as artifacts.
 [lab/](lab/README.md) is a simulated Kobo that runs the real program on a PC: use it before any change reaches the device.
 
 ## Versions
 
-`VERSION` has the number and, on its second line, what is new: he reads it on the Kobo. A change of `kobo/` needs a new
-number, or `main` does not publish it. Every release of Atril carries `KoboRoot.tgz` and `kobo.json`; an installed add-on
+`VERSION` has the number and, on its second line, what is new: he reads it on the Kobo. A change of the interface
+needs a new number: without it CI fails. `main` publishes `KoboRoot.tgz` and `kobo.json` in the release `kobo`; an installed add-on
 offers the new version by itself ("Versión nueva", "Actualizar") and restarts.
 
 ## Install the first time

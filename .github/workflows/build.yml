@@ -1,8 +1,9 @@
 name: Build and release
 
-# Every push builds the APK and the desktop installers; only main publishes a
-# GitHub Release, which is what the apps offer to install (see
-# client/src/platform/updater.ts). Release number = commit count, tag v<N>.
+# Only what changed is built (job `what`), and only main publishes. The apps go in a
+# release of their own, which is what they offer to install (see
+# client/src/platform/updater.ts): number = commit count, tag v<N>. Atril's interface
+# for the Kobo goes in the release `kobo`, always the same one, never the "latest".
 on:
   push:
     paths:
@@ -12,7 +13,7 @@ on:
       - 'supabase/functions/**'
       - 'kobo/**'
       - '.github/workflows/build.yml'
-  workflow_dispatch:
+  workflow_dispatch:   # by hand: everything
 
 permissions:
   contents: write   # create tags and releases
@@ -22,16 +23,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  # On main, what changed since it was last published (so nothing is lost if a build fails or is cancelled); on a branch,
+  # what changed since it left main. There the apps are packed only if what packs them changed: the rest is in `test`.
+  what:
     runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.ver.outputs.n }}
+      version: ${{ steps.what.outputs.version }}
+      app: ${{ steps.what.outputs.app }}
+      kobo: ${{ steps.what.outputs.kobo }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # full history: the version is the commit count
-      - id: ver
-        run: echo "n=$(git rev-list --count HEAD)" >> "$GITHUB_OUTPUT"
+      - id: what
+        run: |
+          changed() { if git diff --quiet "$@"; then echo false; else echo true; fi; }      # true too if that commit isn't here
+          kobo="kobo/src kobo/res kobo/NickelHook kobo/test kobo/gallery kobo/Makefile kobo/VERSION"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            app=true; kobo=true
+          elif [ "$GITHUB_REF" = refs/heads/main ]; then
+            last=$(git for-each-ref --count=1 --sort=-v:refname --format='%(refname)' 'refs/tags/v*')
+            app=$(changed "$last" HEAD -- client ':!client/tests')
+            last=$(curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/kobo/kobo.json" | jq -r .commit || true)
+            kobo=$(changed "${last:-none}" HEAD -- $kobo)
+          else
+            base=$(git merge-base origin/main HEAD)
+            app=$(changed "$base" HEAD -- client/src-tauri client/android client/capacitor.config.ts client/package.json client/package-lock.json .github/workflows/build.yml)
+            kobo=$(changed "$base" HEAD -- $kobo .github/workflows/build.yml)
+          fi
+          { echo "version=$(git rev-list --count HEAD)"; echo "app=$app"; echo "kobo=$kobo"; } | tee -a "$GITHUB_OUTPUT"
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -39,8 +64,8 @@ jobs:
           cache-dependency-path: client/package-lock.json
       - run: npm ci
         working-directory: client
-      - name: Typecheck + unit tests (app)
-        run: npm run typecheck && npm test
+      - name: Typecheck + unit tests + pages (app)
+        run: npm run typecheck && npm test && npm run build
         working-directory: client
       - uses: actions/setup-python@v5
         with:
@@ -57,10 +82,11 @@ jobs:
         run: deno check --no-lock supabase/functions/bitacora/index.ts && deno test --no-lock supabase/functions/bitacora
 
   android:
-    needs: test
+    needs: what
+    if: needs.what.outputs.app == 'true'
     runs-on: ubuntu-latest
     env:
-      APP_VERSION: ${{ needs.test.outputs.version }}
+      APP_VERSION: ${{ needs.what.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -95,14 +121,15 @@ jobs:
           path: atril.apk
 
   desktop:
-    needs: test
+    needs: what
+    if: needs.what.outputs.app == 'true'
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, windows-latest]
     runs-on: ${{ matrix.os }}
     env:
-      APP_VERSION: ${{ needs.test.outputs.version }}
+      APP_VERSION: ${{ needs.what.outputs.version }}
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
     steps:
@@ -112,7 +139,7 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: client/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
+      # The machine's own Rust. What it builds is kept while Cargo.lock doesn't change.
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: client/src-tauri
@@ -140,13 +167,21 @@ jobs:
           path: out/*
 
   # Atril's own interface for the Kobo (kobo/README.md). The Kobo offers it when the number in kobo/VERSION is higher than
-  # its own, so a change of the interface that doesn't raise it would never arrive: on main that is an error.
+  # its own, so a change of the interface that doesn't raise it would never arrive: that is an error.
   kobo:
+    needs: what
+    if: needs.what.outputs.kobo == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Is the number a new one?
+        run: |
+          last=$(curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/kobo/kobo.json" || echo '{"n":0}')
+          if [ "$(jq .n <<< "$last")" -ge "$(head -1 kobo/VERSION)" ] && ! git diff --quiet "$(jq -r .commit <<< "$last")" HEAD -- kobo/src kobo/res kobo/NickelHook; then
+            echo "::error file=kobo/VERSION::The interface changed since version $(jq .n <<< "$last"): raise the number in kobo/VERSION and say what is new"; exit 1
+          fi
       - name: Unit tests (what needs no Kobo)
         run: sudo apt-get update && sudo apt-get install -y qtbase5-dev && make -C kobo test
       - name: Package (with the Kobo's toolchain)
@@ -157,13 +192,6 @@ jobs:
           test "$(tar tf KoboRoot.tgz | grep -v '/$')" = usr/local/Kobo/imageformats/libatril.so
           jq -n --argjson n "$(head -1 VERSION)" --arg what "$(sed -n 2p VERSION)" --argjson size "$(stat -c %s KoboRoot.tgz)" \
             --arg sha256 "$(sha256sum KoboRoot.tgz | cut -d' ' -f1)" --arg commit "$GITHUB_SHA" '{$n, $what, $size, $sha256, $commit}' | tee kobo.json
-      - name: Is the number a new one?
-        if: github.ref == 'refs/heads/main'
-        run: |
-          last=$(curl -fsSL "https://github.com/${{ github.repository }}/releases/latest/download/kobo.json" || echo '{"n":0}')
-          if [ "$(jq .n <<< "$last")" -ge "$(head -1 kobo/VERSION)" ] && ! git diff --quiet "$(jq -r .commit <<< "$last")" HEAD -- kobo/src kobo/res kobo/NickelHook; then
-            echo "::error file=kobo/VERSION::The interface changed since version $(jq .n <<< "$last"): raise the number in kobo/VERSION and say what is new"; exit 1
-          fi
       - uses: actions/upload-artifact@v4
         with:
           name: kobo
@@ -171,16 +199,34 @@ jobs:
             kobo/KoboRoot.tgz
             kobo/kobo.json
 
-  release:
+  # The function (supabase/functions/kobo) takes it from here, whichever it is; the package first, then what says which one it is.
+  release-kobo:
     if: github.ref == 'refs/heads/main'
-    needs: [test, android, desktop, kobo]
+    needs: [test, kobo]
     runs-on: ubuntu-latest
     env:
-      N: ${{ needs.test.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kobo
+      - run: |
+          gh release view kobo > /dev/null || gh release create kobo --prerelease --title "Kobo" --notes "Atril's interface for the Kobo. It updates itself from here."
+          gh release upload kobo KoboRoot.tgz --clobber
+          gh release upload kobo kobo.json --clobber
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: [what, test, android, desktop]
+    runs-on: ubuntu-latest
+    env:
+      N: ${{ needs.what.outputs.version }}
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: art
+          pattern: '{android,desktop-*}'
           merge-multiple: true
       # Tauri's updater reads latest.json from the latest release.
       - name: Updater manifest
@@ -204,5 +250,3 @@ jobs:
             art/*-setup.exe
             art/*-setup.exe.sig
             art/latest.json
-            art/KoboRoot.tgz
-            art/kobo.json

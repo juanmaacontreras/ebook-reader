@@ -580,7 +580,7 @@ async function cover(dev: Device, id: string): Promise<Response> {
 
 // ---- Atril's own interface on the Kobo ------------------------------------------------
 
-const RELEASE = 'https://github.com/juanmaacontreras/ebook-reader/releases/latest/download'
+const RELEASE = 'https://github.com/juanmaacontreras/ebook-reader/releases/download/kobo'
 
 // Asked for behind an answer, or by the call that keeps this warm: it must not make the Kobo wait.
 let newest: { at: number; value: Package | null } = { at: 0, value: null }

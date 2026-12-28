@@ -84,5 +84,5 @@ tools/screenshots.py      renders the real app in headless Chromium (design prop
 tools/kobo_e2e.py         Kobo sync end to end against the real backend (temporary account, cleaned up)
 tools/sync_e2e.py         device-to-device sync timing and rules (two headless devices + a simulated Kobo), real backend
 tools/e2e_common.py       shared by both: temporary account, HTTP/SQL helpers, signing the app in
-.github/workflows/        build.yml (test → APK + AppImage + NSIS + the Kobo's package → Release on main), keepalive.yml
+.github/workflows/        build.yml (tests always; APK + AppImage + NSIS → release v<N>, the Kobo's package → release `kobo`: only what changed), keepalive.yml
 ```
