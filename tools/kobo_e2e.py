@@ -288,11 +288,12 @@ def main() -> None:
         sm = r["summary"]
         check(len(sm["days"]) == 8 and sum(sm["days"]) + sm["before"] == want and sm["known"].get(bid) == 9, f"summary: {want} s read, and the Kobo's 9 minutes known")
         check(any(x["book"] == bid for x in sm["books"]), "…with the book's own hours")
-        _, _, r = talk(book=bid, here={"file": fl["p"], "n": 2, "when": ts(t1)}, seen=r["place"]["at"], words=True, marks=[one], gone=[{"id": two["id"], "when": ts(later())}])
-        check(r["place"] is None and "summary" not in r and set(r["done"]) == {one["id"], two["id"]}, "told once: the same place isn't told again, and sending a mark twice does no harm")
+        twin = mark()                                           # the same word at the same place, by another id: as if both devices had kept it
+        _, _, r = talk(book=bid, here={"file": fl["p"], "n": 2, "when": ts(t1)}, seen=r["place"]["at"], words=True, marks=[one, twin], gone=[{"id": two["id"], "when": ts(later())}])
+        check(r["place"] is None and "summary" not in r and set(r["done"]) == {one["id"], two["id"], twin["id"]}, "told once: the same place isn't told again, and sending a mark twice does no harm")
         check({w["text"] for w in r["words"]} == {"palabra", "otra"}, "the words kept, for the asleep screen")
         left = {x["id"]: x["deleted"] for x in sql(f"select id, deleted from highlights where book_id = {lit(bid)}")}
-        check(left == {one["id"]: False, two["id"]: True, off["id"]: False}, "a mark taken off the Kobo goes from Atril")
+        check(left == {one["id"]: False, two["id"]: True, off["id"]: False}, "a mark taken off the Kobo goes from Atril; one kept on two devices is there once")
         status, _, _ = http("POST", f"{base}/atril", {"atril": 9}, kobo)
         check(status == 400, "a contract it doesn't know is refused")
 
@@ -301,6 +302,11 @@ def main() -> None:
         check(st() == "finished", "Finished on the Kobo → terminado in Atril")
         report("kobo.5.1", 9, "Reading", later(), fl["p"])
         check(st() == "reading", "taken up again on the Kobo (Finished → Reading) → \"Leyendo\"")
+        done_q = f"select finished_at from books where id = {lit(bid)}"
+        first = sql(done_q)[0]["finished_at"]
+        report("kobo.5.1", 9, "Finished", later(), fl["p"])
+        check(st() == "finished" and sql(done_q)[0]["finished_at"] == first, "…and put back at once, it keeps the date it was finished")
+        report("kobo.5.1", 9, "Reading", later(), fl["p"])
         unread_at = later()  # "no leído" on the Kobo, offline…
         phone(None, s2, 2)   # …then reading on the phone; the Kobo's report arrives after
         report("kobo.1.1", 9, "ReadyToRead", unread_at, cover)

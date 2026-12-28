@@ -470,12 +470,14 @@ async function putState(req: Request, dev: Device, asked: string): Promise<Route
   // decision 2026-11-02); not over reading done on another device after it.
   const newerElsewhere = !!current && current.device !== dev.tag && Date.parse(current.updated_at) > decided.getTime()
   const applies = !!status && decided.toISOString() > book.updated_at && !(status === 'to_read' && newerElsewhere)
+  // The Kobo takes a finished book as being read as soon as a page of it is turned: put back within a day, it was only a look.
+  const looked = !!book.finished_at && decided.getTime() - Date.parse(book.updated_at) < 864e5
   if (status && applies) {
     writes.push(rest(`books?id=eq.${id}&user_id=eq.${dev.user_id}`, {
       method: 'PATCH',
       body: JSON.stringify({
         status, updated_at: decided.toISOString(),
-        finished_at: status === 'finished' ? decided.toISOString() : status === 'to_read' ? null : book.finished_at,
+        finished_at: status === 'finished' && !looked ? decided.toISOString() : status === 'to_read' ? null : book.finished_at,
       }),
     }))
     notes.push(`status ${status}`)
@@ -636,8 +638,9 @@ async function talk(req: Request, dev: Device): Promise<Routed> {
   const have = new Map(books.map(b => [b.id, b])), notes: string[] = [], done: string[] = [], writes: Promise<unknown>[] = []
   const stale = new Set(books.filter(b => replaced(b)).map(b => b.id))
 
-  // Marks: new rows only. One already there (sent before, or changed or deleted in Atril since) stays as it is.
-  const rows: Rows = []
+  // Marks: new rows only. One already there (sent before, or changed or deleted in Atril since) stays as it is, and so does
+  // the same one made on another device: two rows for one place would show it twice.
+  let rows: Rows = []
   let whole = 0
   for (const m of said.marks) {
     const id = ours.get(m.book)
@@ -652,6 +655,13 @@ async function talk(req: Request, dev: Device): Promise<Routed> {
       id: m.id, user_id: dev.user_id, book_id: id, cfi: at.cfi, text: m.text, note: m.note, color: colorOf(m.text), section: at.section, chapter: at.chapter,
       deleted: false, created_at: m.made, updated_at: m.made,
     })
+  }
+  if (rows.length) {
+    const each = (column: string) => [...new Set(rows.map(r => r[column]))].join(','), place = (h: Rows[number]) => `${h.book_id} ${h.cfi}`
+    const there = new Set((await rest<Rows>(`highlights?select=book_id,cfi&user_id=eq.${dev.user_id}&deleted=is.false&book_id=in.(${each('book_id')})&section=in.(${each('section')})`)).map(place))
+    const all = rows.length
+    rows = rows.filter(r => !there.has(place(r)))
+    if (rows.length < all) notes.push(`${all - rows.length} already kept`)
   }
   if (rows.length) writes.push(rest('highlights?on_conflict=id', { method: 'POST', prefer: 'resolution=ignore-duplicates', body: JSON.stringify(rows) }))
   for (const g of said.gone) {

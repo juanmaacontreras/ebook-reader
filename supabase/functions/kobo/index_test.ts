@@ -49,10 +49,36 @@ Deno.test('marks made on the Kobo are in Atril once, and never over what was cha
   assertEquals(rows('highlights')[0].note, 'mía')
 })
 
+Deno.test('a word already kept on another device is not kept twice', async () => {
+  const there = { user_id: USER, book_id: BOOK, text: 'Fin', section: 2, color: 'blue', updated_at: T(0) }
+  fake.add('highlights', { ...there, id: id(70), cfi: 'epubcfi(/6/6!/4/4,/1:0,/1:3)', deleted: false }); fake.add('highlights', { ...there, id: id(71), cfi: 'epubcfi(/6/6!/4/2,/1:0,/1:4)', deleted: true })
+  const at = { file: 'OEBPS/c2.xhtml', from: '/4/4/1:0', to: '/4/4/1:3', start: '/4/4/1:0', start2: '/4/4/1:0' }
+  const { body } = await talk({ marks: [mark(72, { ...at, text: 'Fin', n: 2, n2: 2 }), mark(73, { ...at, text: 'Pasó', from: '/4/2/1:0', to: '/4/2/1:4', start: '/4/2/1:0', start2: '/4/2/1:0' })] })
+  assertEquals(body.done, [id(72), id(73)])
+  assertEquals(rows('highlights').filter(h => !h.deleted && h.section === 2).map(h => h.id), [id(70), id(73)])        // the one deleted there is marked again here
+  fake.tables.highlights = rows('highlights').filter(h => h.section !== 2)
+})
+
 Deno.test('taking a mark away on the Kobo takes it away in Atril, unless it was changed there later', async () => {
   const { body } = await talk({ gone: [{ id: id(2), when: T(10) }, { id: id(1), when: T(2) }, { id: id(9), when: T(10) }] })
   assertEquals(body.done.length, 3)
   assertEquals(rows('highlights').map(h => h.deleted), [false, true])
+})
+
+Deno.test('a finished book opened for a look keeps the date it was finished', async () => {
+  const b = rows('books').find(b => b.id === BOOK)!, was = { ...b }, day = 864e5, at = (ago: number) => new Date(Date.now() - ago).toISOString()
+  const state = async (Status: string, when: string) => {
+    const res = await ask(new Request(`${BASE}/functions/v1/kobo/${TOKEN}/v1/library/${BOOK}/state`, { method: 'PUT', body: JSON.stringify({ ReadingStates: [{ EntitlementId: BOOK, LastModified: when, StatusInfo: { Status, LastModified: when } }] }) }))
+    assertEquals(res.status, 200); return [b.status, b.finished_at]
+  }
+  Object.assign(b, { status: 'reading', finished_at: null, updated_at: at(60 * day) })
+  const first = at(20 * day), later = at(day)
+  assertEquals(await state('Finished', first), ['finished', first])
+  assertEquals((await state('Reading', at(10 * day)))[0], 'reading')                       // Kobo does it by itself on turning a page of it
+  assertEquals(await state('Finished', at(10 * day - 6000)), ['finished', first])
+  assertEquals((await state('Reading', at(9 * day)))[0], 'reading')
+  assertEquals(await state('Finished', later), ['finished', later])                          // read again, for days
+  Object.assign(b, was); fake.tables.kobo_books = rows('kobo_books').map(k => ({ ...k, state: null, told: [] })); fake.tables.reading_sessions = []
 })
 
 Deno.test("only this user's books and marks", async () => {
