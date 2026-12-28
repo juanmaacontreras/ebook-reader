@@ -32,6 +32,9 @@ before the first install.
 
 ## Rules
 
+- Juanma, 2026-12-28: he wants to use this one and forget Kobo's. No screen or dialog of Kobo's shows by itself: each has
+  ours, or is settled in silence. Hidden, not removed (the same program lays out the page). The way back stays: a line at
+  the end of the settings, and a full removal over the cable when he asks for it.
 - Kobo's database is only read (`library::ask`). States and highlights change through Nickel's own functions.
 - The add-on never turns Wi-Fi on by itself: only his tap does.
 - It must keep working with a server function that doesn't know its paths.

@@ -228,7 +228,7 @@ qreal ask(Canvas &c, const Ask &a) {
     } } body;
     qreal tall = Canvas::measure(c.look, [&](Canvas &m) { return body(m, a, 0); }), top = HEIGHT + 2 - (28 + tall + 58 + 30);
     sheet(c, top); body(c, a, top + 28);
-    pair(c, 638, a.no, "", a.onNo, a.yes, a.icon, a.onYes, false, a.text.isEmpty() ? 1.25 : 1.35);
+    if (a.no.isEmpty()) button(c, a.yes, 28, 638, 480, 58, true, a.onYes, a.icon); else pair(c, 638, a.no, "", a.onNo, a.yes, a.icon, a.onYes, false, a.text.isEmpty() ? 1.25 : 1.35);
     return top;
 }
 
@@ -350,8 +350,9 @@ qreal searchBox(Canvas &c, const QString &text, const Keys &k, const Act &close)
     return top;
 }
 
-void password(Canvas &c, const QString &network, const QString &text, const QString &problem, const Keys &k, const Act &back) {
-    header(c, network, back); field(c, 98, 480, "lock", text, true, 408);
+void password(Canvas &c, const QString &network, const QString &text, const QString &problem, const Keys &k, const Act &back, bool user) {
+    header(c, network, back); field(c, 98, 480, user ? "user" : "lock", text, true, 408);
+    if (user && text.isEmpty()) c.line(say::user(), Type(400, 21), 90, 98, 400, 60, Muted);
     if (!problem.isEmpty()) c.line(problem, Type(400, 19), 32, 174, 472, 24.7, Soft);
     Board b(c, 410, k); bool more = k.set == Keys::PasswordMore;
     b.letters("1234567890"); b.letters(more ? QString::fromUtf8("@#$%&*+=_~") : "qwertyuiop"); b.letters(more ? QString::fromUtf8("¿?¡!()[]{}") : QString::fromUtf8("asdfghjklñ"));

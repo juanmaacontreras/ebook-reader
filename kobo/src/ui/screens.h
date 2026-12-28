@@ -88,7 +88,7 @@ QRectF figureRoom();
 // --- 16, 25: letters to touch ---
 struct Keys { enum Set { Letters, Numbers, Password, PasswordMore } set; bool upper; QString done; std::function<void(QString)> type; Act erase, shift, other, enter; Keys() : set(Letters), upper(false) {} };
 qreal searchBox(Canvas &c, const QString &text, const Keys &k, const Act &close);                                 // 16
-void password(Canvas &c, const QString &network, const QString &text, const QString &problem, const Keys &k, const Act &back);  // 25
+void password(Canvas &c, const QString &network, const QString &text, const QString &problem, const Keys &k, const Act &back, bool user = false);  // 25; user: the name that some networks ask for before the key
 
 // --- 17: what was found ---
 struct Found { QString number, title; int count; QString before, hit, after; Found() : count(0) {} };

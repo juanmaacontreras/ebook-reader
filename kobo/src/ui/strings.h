@@ -56,8 +56,8 @@ inline QString wereAt(const QString &chapter) { return "Acá ibas por " + chapte
 // settings
 SAY(settings, "Ajustes") SAY(brightness, "Brillo") SAY(nightWarmth, "Luz cálida de noche") SAY(warmth, "Calidez")
 inline QStringList themes() { return QStringList() << "Claro" << "Oscuro" << "Auto"; }
-SAY(wifi, "Wi-Fi") SAY(wifiOff, "Encendelo para sincronizar con Atril.") SAY(wifiSearching, "Buscando redes…") SAY(connected, "Conectado") SAY(connecting, "Conectando…")
-SAY(connect, "Conectar") SAY(wrongKey, "No se pudo conectar. Revisá la clave.") SAY(off, "Apagado")
+SAY(wifi, "Wi-Fi") SAY(wifiOff, "Encendelo para sincronizar con Atril.") SAY(wifiSearching, "Buscando redes…") SAY(noNetworks, "No hay redes cerca.") SAY(connected, "Conectado") SAY(connecting, "Conectando…")
+SAY(connect, "Conectar") SAY(user, "Usuario") SAY(next, "Seguir") SAY(wrongKey, "No se pudo conectar. Revisá la clave.") SAY(off, "Apagado")
 SAY(atril, "Atril") SAY(syncing, "Sincronizando…") SAY(offline, "Sin conexión") SAY(never, "Sin sincronizar")
 inline QString upToDate(int min) { return "Al día, " + ago(min); }
 SAY(stock, "Interfaz de Kobo")
@@ -77,6 +77,7 @@ SAY(restart, "Reiniciar") SAY(cancel, "Cancelar")
 SAY(offTitle, "Apagado") SAY(offText, "Mantené apretado el botón para encenderlo.")
 SAY(emptyBattery, "Sin batería") SAY(emptyBatteryText, "Conectá el cargador.")
 SAY(updating, "Actualizando") SAY(updatingText, "El Kobo se reinicia solo. No lo apagues.")
+SAY(looking, "Revisando tus libros") SAY(lookingText, "Un momento.")
 SAY(onPc, "Conectado a la PC") SAY(onPcText, "Para volver a leer, expulsalo en la PC y desconectá el cable.")
 #undef SAY
 

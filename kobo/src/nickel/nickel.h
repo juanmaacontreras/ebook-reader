@@ -12,6 +12,7 @@
 #include <QVector>
 #include <QWidget>
 #include <cstring>
+#include <QDateTime>
 #include <functional>
 
 namespace nickel {
@@ -20,6 +21,7 @@ namespace nickel {
 template <int BYTES> struct Room { qint64 bytes[BYTES / 8]; void *at() { return bytes; } Room() { memset(bytes, 0, sizeof bytes); } };
 typedef Room<16> Volume;     // 8 bytes: vtable and shared data
 typedef Room<16> Mark;       // Bookmark, the same
+typedef Room<80> Net;         // WirelessNetwork, exactly: Nickel keeps them in a row
 typedef Room<128> Prefs;     // ReadingSettings, PowerSettings, ApplicationSettings…
 
 #define NICKEL(X) \
@@ -109,6 +111,43 @@ typedef Room<128> Prefs;     // ReadingSettings, PowerSettings, ApplicationSetti
     X(void, setDark, (void *prefs, bool), "_ZN15ReadingSettings11setDarkModeEb") \
     X(double, weight, (void *prefs, const QString &family), "_ZN15ReadingSettings20getReadingFontWeightERK7QString") \
     X(void, setWeight, (void *prefs, const QString &family, double), "_ZN15ReadingSettings20setReadingFontWeightERK7QStringd") \
+    X(void *, appPrefs, , "_ZTV19ApplicationSettings") \
+    X(QDateTime, lastSync, (void *prefs), "_ZN19ApplicationSettings15getLastSyncTimeEv") \
+    X(void, darkChanged, (QWidget *), "_ZN11ReadingView15darkModeChangedEv") \
+    /* networks, the sync and the power */ \
+    X(QObject *, wireless, (), "_ZN15WirelessManager14sharedInstanceEv") \
+    X(bool, wirelessUp, (const QObject *), "_ZNK15WirelessManager2upEv") \
+    X(const QVector<Net> &, netsKnown, (const QObject *), "_ZNK15WirelessManager20knownNetworksInRangeEv") \
+    X(const QVector<Net> &, netsOther, (const QObject *), "_ZNK15WirelessManager22unknownNetworksInRangeEv") \
+    X(void, netNow, (void *ret, QObject *), "_ZN15WirelessManager14currentNetworkEv") \
+    X(void, netSaved, (void *ret, QObject *, const QString &name), "_ZN15WirelessManager18knownNetworkBySSIDERK7QString") \
+    X(void, netForget, (QObject *, const void *net), "_ZN15WirelessManager6forgetERK15WirelessNetwork") \
+    X(void, netKeyed, (void *self, const void *net, const QString &psk, const QString &wep, const QString &user, const QString &key), "_ZN15WirelessNetworkC1ERKS_RK7QStringS4_S4_S4_") \
+    X(void, netGone, (void *), "_ZN15WirelessNetworkD1Ev") \
+    X(bool, netNull, (const void *), "_ZNK15WirelessNetwork6isNullEv") \
+    X(QString, netName, (const void *), "_ZNK15WirelessNetwork4ssidEv") \
+    X(double, netQuality, (const void *), "_ZNK15WirelessNetwork11linkQualityEv") \
+    X(bool, netLocked, (const void *), "_ZNK15WirelessNetwork8isLockedEv") \
+    X(bool, netWantsUser, (const void *), "_ZNK15WirelessNetwork5isEAPEv") \
+    X(bool, netWep, (const void *), "_ZNK15WirelessNetwork5isWEPEv") \
+    X(QObject *, internet, (), "_ZN23WirelessWorkflowManager14sharedInstanceEv") \
+    X(bool, airplane, (QObject *), "_ZN23WirelessWorkflowManager14isAirplaneModeEv") \
+    X(void, setAirplane, (QObject *, bool), "_ZN23WirelessWorkflowManager15setAirplaneModeEb") \
+    X(void, scan, (QObject *, bool withItsDialog), "_ZN23WirelessWorkflowManager11performScanEb") \
+    X(void, join, (QObject *, const void *net, bool), "_ZN23WirelessWorkflowManager11joinNetworkERK15WirelessNetworkb") \
+    X(QObject *, syncer, (), "_ZN13N3SyncManager14sharedInstanceEv") \
+    X(void, sync, (QObject *), "_ZN13N3SyncManager10silentSyncEv") \
+    X(bool, syncing, (const QObject *), "_ZNK15SyncManagerBase9isSyncingEv") \
+    X(QObject *, power, (), "_ZN22N3PowerWorkflowManager14sharedInstanceEv") \
+    X(void, restart, (QObject *), "_ZN22N3PowerWorkflowManager6rebootEv") \
+    X(QObject *, hardware, (), "_ZN15HardwareFactory14sharedInstanceEv") \
+    X(int, timeToFull, (const QObject *hardware), "_ZNK3MTK22getTimeInSecondsToFullEv") \
+    X(QObject *, plug, (), "_ZN19PlugWorkflowManager14sharedInstanceEv") \
+    X(void, connectToPc, (QObject *plug), "_ZN19PlugWorkflowManager18onCancelAndConnectEv") \
+    X(QObject *, firstTime, (), "_ZN24N3PostFTEWorkflowManager14sharedInstanceEv") \
+    X(bool, firstTimeOver, (QObject *), "_ZN24N3PostFTEWorkflowManager19isWorkflowCompletedEv") \
+    X(QWidget *, yesOf, (const QObject *dialog), "_ZNK18ConfirmationDialog12acceptButtonEv") \
+    X(QWidget *, noOf, (const QObject *dialog), "_ZNK18ConfirmationDialog12rejectButtonEv") \
     /* the light */ \
     X(void, lightNew, (void *self, QObject *parent), "_ZN10FrontLightC1EP7QObject") \
     X(int, light, (const void *), "_ZNK10FrontLight10brightnessEv") \
@@ -119,6 +158,7 @@ typedef Room<128> Prefs;     // ReadingSettings, PowerSettings, ApplicationSetti
     X(int, minWarmth, (const void *), "_ZNK10FrontLight14minTemperatureEv") \
     X(int, maxWarmth, (const void *), "_ZNK10FrontLight14maxTemperatureEv") \
     X(void, setWarmth, (void *, int, bool, int ms), "_ZN10FrontLight14setTemperatureEibi") \
+    X(void, warmByHour, (QObject *bedtime), "_ZN14BedtimeManager17adjustTemperatureEv") \
     /* the letters of the book: Kobo's own menu, never shown */ \
     X(void, fontMenuNew, (void *self, QWidget *view, QWidget *parent), "_ZN33ReadingMenuFontSettingsControllerC1EP11ReadingViewP7QWidget") \
     X(void, fontMenuLoad, (void *), "_ZN33ReadingMenuFontSettingsController8loadViewEv") \
@@ -178,6 +218,17 @@ private:
 };
 // Where the open page begins. False if it can't be told.
 bool here(QString *file, int *n, int *m, int *offset);
+
+// Networks: what Kobo's own switch, list and sync button do, without its windows. How things go is told by the signals
+// of N.wireless(), N.internet() and N.syncer().
+struct Network { QString name; int bars; bool locked, wantsUser, known, now; };       // bars: 1 to 4; known: joined before
+bool wifiOn();
+void setWifi(bool on);
+void findNetworks();
+QVector<Network> networks();                           // what the last search found: the one in use, then by their strength
+QString networkNow();
+bool join(const QString &name, const QString &key = QString(), const QString &user = QString());        // a key takes the place of the one it had
+int bars();                                            // of the network in use
 
 // Calls `act` when `from` gives a signal, by its written form: "pageChanged(int)". False if it has no such signal.
 typedef std::function<void(void **args)> Heard;

@@ -17,7 +17,7 @@ public:
     void showTop(const Screen &screen, qreal height);      // a strip from the top edge, `height` units
     void redraw(bool flash = false);                       // after a change; flash: clean the whole panel
     void putAway();
-    bool whole() const { return bool(screen); }
+    QImage shot() const { return image; }                  // what it shows
 
     static ui::Look look;
     static std::function<QImage()> page;                   // what is under the sheets, the whole of it, in the panel's pixels

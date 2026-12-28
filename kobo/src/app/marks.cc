@@ -2,6 +2,7 @@
 #include "../nickel/nickel.h"
 #include "../ui/strings.h"
 #include "app.h"
+#include "store.h"
 
 using namespace ui;
 using nickel::N;
@@ -9,12 +10,14 @@ using nickel::N;
 static QObjectList kobos(const char *className) { QObjectList l; foreach (QObject *o, nickel::window()->findChildren<QObject *>()) if (nickel::is(o, className)) l << o; return l; }
 static QObject *menuOf(QObject *selection) { foreach (QObject *o, selection->findChildren<QObject *>() + kobos("SelectionMenuController")) if (nickel::is(o, "SelectionMenuController")) return o; return 0; }
 
-void App::defined(const QString &what, const QString &html) {
-    chosenText = what.simplified(); meaning = Meaning(html);
-    if (chosenText.contains(' ') || html.contains("name=\"" + chosenText + '"', Qt::CaseInsensitive)) return;
-    // Kobo looks for it only as it is written, or as if it had no accents: "anunció" would be an "anuncio".
-    foreach (const QString &w, Meaning::bases(chosenText).mid(0, 30)) { Meaning m(nickel::define(w)); if (!m.empty() && m.word == w) { meaning = m; return; } }
+// Kobo looks for a word only as it is written, or as if it had no accents: "anunció" would be an "anuncio". `html`: what it found.
+static Meaning meaningOf(const QString &w, const QString &html) {
+    Meaning m(html); if (w.contains(' ') || html.contains("name=\"" + w + '"', Qt::CaseInsensitive)) return m;
+    foreach (const QString &b, Meaning::bases(w).mid(0, 30)) { Meaning of(nickel::define(b)); if (!of.empty() && of.word == b) return of; }
+    return m;
 }
+Meaning App::look(const QString &word) { return meaningOf(word, nickel::define(word)); }
+void App::defined(const QString &what, const QString &html) { chosenText = what.simplified(); meaning = meaningOf(chosenText, html); }
 
 // Kobo has just looked it up and would show its own window: ours takes its place. It comes here again each time the ends
 // of what is chosen are moved, and when a mark already made is touched.
@@ -23,7 +26,6 @@ void App::chosen(QObject *selection) {
     if (!book || chosenText.isEmpty()) return;
     if (over->isVisible()) closeOver();
     choice = selection; QObject *menu = menuOf(selection); bool marked = menu && N.chosenMark && !N.chosenMark(menu).isEmpty(); page = QImage();
-    nickel::log("chosen '%s', menu %d, marked %d", qPrintable(chosenText), menu != 0, marked);
     over->outside = [this]() { choiceOver(); };
     if (chosenText.contains(' ')) {
         Act go = [this, marked]() { mark(marked); };
@@ -47,6 +49,12 @@ void App::choiceOver() {
 }
 
 void App::mark(bool marked) {
+    if (book && !chosenText.contains(' ')) {               // for the asleep screen: what it means and where it was
+        QVariantMap words = store::get("words").toMap(), k; int c = N.tocIndex(book); if (c < 0 || c >= contents.entries.size()) c = chapterOf(N.fileIndex(book), 0);
+        k["word"] = meaning.empty() ? chosenText : meaning.word; k["meaning"] = meaning.senses.value(0); k["chapter"] = c >= 0 && c < contents.entries.size() ? contents.entries[c].title : QString();
+        if (marked) words.remove(bookId + '|' + chosenText); else words[bookId + '|' + chosenText] = k;
+        store::set("words", words);
+    }
     if (choice && !marked && N.markChosen) N.markChosen(choice, false);
     if (choice && marked && N.unmarkChosen) if (QObject *menu = menuOf(choice)) N.unmarkChosen(menu);
     choiceOver();
