@@ -5,6 +5,9 @@
 #include <QWidget>
 #include "../ui/canvas.h"
 
+// In this Qt one that hasn't started holds whatever was in memory, and may say that it has.
+struct Stopwatch : QElapsedTimer { Stopwatch() { invalidate(); } };
+
 class Panel : public QWidget {
 public:
     typedef std::function<void(ui::Canvas &)> Screen;
@@ -36,5 +39,5 @@ private:
     Screen screen; Sheet sheet; qreal height, top;
     qreal lid;                                             // where the sheet over a screen begins
     QImage image; QVector<ui::Spot> spots; ui::Act before, after;
-    bool down, used; QPointF from; ui::Spot held; bool dragging, pulling; qreal apart; int timer; QElapsedTimer last;
+    bool down, used; QPointF from; ui::Spot held; bool dragging, pulling; qreal apart; int timer; Stopwatch last;
 };

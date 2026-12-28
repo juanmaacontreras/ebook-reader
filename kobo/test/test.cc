@@ -1,5 +1,6 @@
 // The parts of the add-on that need no Kobo: what it says to Atril, the places of a chapter, the pace and what a word means.
 // Built and run on a PC, with its own Qt 5: `make test`.
+#include <QHash>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -78,6 +79,10 @@ static void places() {
         Words::Point back = t->point(0, at); SAME(back.n * 100 + back.m, n * 100 + m); SAME(back.offset, 0);
     }
     SAME(Words::spot(spots, 3, 3, 5), QString("/4/2/4/3:5")); SAME(Words::spot(spots, 99, 1, 0), QString()); SAME(t->at(0, 99, 1, 0), -1);
+    // The ends of a mark as Kobo may give them: { n, m, letter } and what is meant.
+    const int ENDS[][7] = { { 1, 4, 1, 0, 3, 7, 1 }, { 1, 5, 1, -4, 4, 1, 26 }, { 1, 3, 2, 0, 3, 1, 9 }, { 1, 3, 3, 5, 3, 3, 5 }, { 1, 1, 1, 0, 1, 1, 0 }, { 1, 99, 1, 0, 99, 1, 0 },
+                            { 0, 1, 1, 11, 1, 2, 0 }, { 0, 2, 1, 27, 3, 1, 0 }, { 0, 3, 3, 1, 3, 3, 1 }, { 0, 3, 1, 9, 3, 1, 9 } };
+    for (unsigned i = 0; i < sizeof ENDS / sizeof *ENDS; i++) { const int *e = ENDS[i]; int n = e[1], m = e[2], at = e[3]; Words::settle(spots, &n, &m, &at, e[0]); SAME(QString("%1.%2:%3").arg(n).arg(m).arg(at), QString("%1.%2:%3").arg(e[4]).arg(e[5]).arg(e[6])); }
     SAME(Words::spots(BOOK, "b!OEBPS!no.xhtml").size(), 0); SAME(Words::readNow("build/nothing.epub", QStringList(ID))->files[0].words, 0);
 
     // The words before a place, and the note.
@@ -112,13 +117,29 @@ static const char *const FAROLA = "<w><p><a name=\"farola\"/><var> </var><span c
 
 static void meaning() {
     Meaning m(QString::fromUtf8(FAROLA)); SAME(m.word, QString("farola")); SAME(m.kind, QString("sustantivo femenino")); OK(m.senses.size() >= 2);
-    SAME(m.senses.value(0), QString("Poste alto con una luz en la punta, que alumbra una calle.")); SAME(m.senses.value(1), QString("Persona que cuida un faro."));
+    SAME(m.senses.value(0), QString("Poste alto con una luz en la punta, que alumbra una calle.")); SAME(m.senses.value(1), QString("Que cuida un faro.")); OK(!m.abroad);
     OK(!m.senses.join(" ").contains("prueba")); OK(!m.senses.join(" ").contains("De otro lado")); OK(Meaning("").empty()); OK(Meaning("<p>Nada</p>").senses.isEmpty());
 
     static const char *const FROM[][2] = { { "anunció", "anunciar" }, { "luces", "luz" }, { "quepo", "caber" }, { "sentándose", "sentarse" }, { "dijeron", "decir" }, { "tirones", "tirón" }, { "encantadas", "encantado" }, { "vuelve", "volver" }, { "pidió", "pedir" }, { "durmió", "dormir" },
-        { "fríamente", "frío" }, { "bellísima", "bello" }, { "pueblecito", "pueblo" }, { "saloncito", "salón" }, { "busqué", "buscar" }, { "llegué", "llegar" }, { "empecé", "empezar" }, { "conozco", "conocer" }, { "leyó", "leer" }, { "huyeron", "huir" }, { "atrevió", "atreverse" }, { "farolas", "farola" } };
+        { "fríamente", "frío" }, { "bellísima", "bello" }, { "pueblecito", "pueblo" }, { "saloncito", "salón" }, { "busqué", "buscar" }, { "llegué", "llegar" }, { "empecé", "empezar" }, { "conozco", "conocer" }, { "leyó", "leer" }, { "huyeron", "huir" }, { "atrevió", "atreverse" }, { "farolas", "farola" }, { "arguyó", "argüir" }, { "torpemente", "torpe" }, { "fríamente", "frío" } };
     for (size_t i = 0; i < sizeof FROM / sizeof *FROM; i++) { QStringList b = Meaning::bases(QString::fromUtf8(FROM[i][0])).mid(0, 30); if (!b.contains(QString::fromUtf8(FROM[i][1]))) SAME(b, QStringList(QString::fromUtf8(FROM[i][1]))); else checks++; }
     OK(Meaning::bases("a").isEmpty());
+
+    // As they are written in a book, with a dictionary made up too: each page, with the ways of writing its word.
+    QHash<QString, QString> pages; Meaning::Dictionary define = [&pages](const QString &w) { return pages.value(w); };
+    static const char *const PAGES[][4] = { { "fala", "", "n. f.", "<span class=\"sc\">Colomb</span> Hoja seca." }, { "falo", "fala", "adj.", "[barba, pelo] Que tiene claros." }, { "tolva", "", "n. f.", "Embudo grande. <p><b>2 </b> Viento fuerte. </p>" }, { "tolvo", "tolva", "adj.", "Que asusta." },
+        { "bélica", "", "n. f.", "Arte de la guerra." }, { "bélico", "bélica", "adj.", "Que es de la guerra." }, { "tejido", "", "n. m.", "Tela." }, { "tejer", "", "v. tr.", "Hacer una tela." }, { "nipón", "nipona", "adj./n. m. y f.", "(formal) [arte, cocina] Que es del Japón." }, { "retahíla", "", "n. f.", "Serie larga." },
+        { "raído", "raída", "adj./n. m. y f.", "[persona] Que va mal vestido." }, { "carta", "", "n. f.", "Papel escrito." }, { "carto", "", "n. m.", "Otra cosa." }, { "trocar", "", "n. m.", "Punzón." }, { "trocar", "", "v. tr.", "Cambiar una cosa por otra." } };
+    for (size_t i = 0; i < sizeof PAGES / sizeof *PAGES; i++) {
+        QString w = QString::fromUtf8(PAGES[i][0]), also = QString::fromUtf8(PAGES[i][1]), page = "<a name=\"" + w + "\"/><var>" + (also.isEmpty() ? QString() : "<variant name=\"" + also + "\"/>") + " </var><span class=\"word\">" + w + "</span> " + (w == QString::fromUtf8("raído") ? "(también <b>raydo</b>) " : "") + "<i>" + PAGES[i][2] + "</i> " + QString::fromUtf8(PAGES[i][3]) + " </w>";
+        pages[w] += page; if (!also.isEmpty()) pages[also] += page;
+    }
+    static const char *const SAID[][3] = { { "fala", "falo", "(barba, pelo) Que tiene claros." }, { "Falas", "falo", "(barba, pelo) Que tiene claros." }, { "tolva", "tolva", "Embudo grande." }, { "bélica", "bélica", "Arte de la guerra." }, { "tejida", "tejer", "Hacer una tela." },
+        { "niponas", "nipón", "(formal, arte, cocina) Que es del Japón." }, { "retahila", "retahíla", "Serie larga." }, { "raída", "raído", "Que va mal vestido." }, { "cartas", "carta", "Papel escrito." }, { "trocó", "trocar", "Cambiar una cosa por otra." }, { "trocares", "trocar", "Punzón." }, { "xyz", "", "" } };
+    for (size_t i = 0; i < sizeof SAID / sizeof *SAID; i++) {
+        QString w = QString::fromUtf8(SAID[i][0]); Meaning is = Meaning::of(w, pages.value(w), define); SAME(is.word, QString::fromUtf8(SAID[i][1])); SAME(is.senses.value(0), QString::fromUtf8(SAID[i][2]));
+    }
+    SAME(Meaning::of(QString::fromUtf8("raída"), pages.value(QString::fromUtf8("raída")), define).kind, QString("adjetivo y sustantivo"));
 }
 
 // --- the summary ---------------------------------------------------------------------------------------------------------------------

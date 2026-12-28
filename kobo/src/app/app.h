@@ -105,8 +105,8 @@ private:
     QImage picture; QString caption; qreal zoom; QPointF middle;       // the picture at full screen
     QImage page;                                           // the page as it was before anything went over it
     void *lamp;                                            // Nickel's light
-    QElapsedTimer opening;                                 // since a book was touched
+    Stopwatch opening;                                     // since a book was touched
     bool ours, barOpen, following, refreshing, taking, stale, swallow; int minute;        // ours: the shelf is what shows; following: a link; refreshing: the shelf is about to be read again; taking: the page's image is being made; stale: it has to be; swallow: this finger isn't for the page
-    bool talking, again, touched; QString turnedAt, bringing, askedFor; QElapsedTimer answered; int atFile, atPage; QPointer<QWidget> resume; ui::Act arriving;      // touched: he turned a page since the book was opened or the Kobo woke up; turnedAt: when the page that shows was; bringing: what the sync that runs is to bring; arriving: what to do once at the place read elsewhere; askedFor, answered: the book of the last talk and how long ago it was; atFile, atPage: the page that shows
+    bool talking, again, touched; QString turnedAt, bringing, askedFor; Stopwatch answered; int atFile, atPage; QPointer<QWidget> resume; ui::Act arriving;      // touched: he turned a page since the book was opened or the Kobo woke up; turnedAt: when the page that shows was; bringing: what the sync that runs is to bring; arriving: what to do once at the place read elsewhere; askedFor, answered: the book of the last talk and how long ago it was; atFile, atPage: the page that shows
     atril::Pace pace; QSharedPointer<Words> chapter;       // how fast he reads, by the text of the chapter that is open
 };

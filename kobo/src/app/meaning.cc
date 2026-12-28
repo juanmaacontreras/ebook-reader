@@ -23,16 +23,20 @@ static QString plain(QString s) {
 }
 
 static QString tidy(QString s) {
-    static const Re WHOSE("^\\[([^\\]]*)\\]\\s*(.*)$"), LOOSE("\\s+([,.;:)])");
+    static const Re WHOSE("^(?:\\(([^)]*)\\)\\s*)?\\[([^\\]]*)\\]\\s*(.*)$"), LOOSE("\\s+([,.;:)])");
     s = plain(s).simplified(); QRegularExpressionMatch m = WHOSE.match(s);
-    if (m.hasMatch()) s = m.captured(2).startsWith("Que ") ? m.captured(1) + " q" + m.captured(2).mid(1) : m.captured(2);     // "[persona] Que vigila"
+    if (m.hasMatch()) {                                    // "(formal) [voz, grito] Que retumba"; that it is said of people goes without saying
+        QStringList about; if (!m.captured(1).isEmpty()) about << m.captured(1);
+        if (m.captured(3).startsWith("Que ") && m.captured(2) != "persona" && m.captured(2) != "cosa" && m.captured(2) != "persona, cosa") about << m.captured(2);
+        s = (about.isEmpty() ? QString() : '(' + about.join(", ") + ") ") + m.captured(3);
+    }
     s.remove('[').remove(']').replace(LOOSE, "\\1"); while (!s.isEmpty() && QString(":;, ").contains(s[s.size() - 1])) s.chop(1);
     if (s.size() < 2) return QString();
     s[0] = s[0].toUpper(); return s.endsWith('.') || s.endsWith(')') ? s : s + '.';
 }
 
-Meaning::Meaning(const QString &html) {
-    static const Re TOKEN("<(/?)(\\w+)([^>]*)>|([^<]+)"), NUMBER("^\\s*\\d+\\s*$"), SAYING("\\G\\s*(?:<i>[^<]*</i>\\s*)?<b>\\s*([^<]*)</b>"), MORE(u("^(?:sin|ant|der|nota:?|▪.*)$")), KIND("^\\s*(?:n|adj|v|adv|prep|conj|int|pron|det|art|part|num|loc)\\. ");
+Meaning::Meaning(const QString &html) : abroad(false) {
+    static const Re TOKEN("<(/?)(\\w+)([^>]*)>|([^<]+)"), NUMBER("^\\s*\\d+\\s*$"), SAYING("\\G\\s*(?:<i>[^<]*</i>\\s*)?<b>\\s*([^<]*)</b>"), MORE(u("^(?:sin|ant|der|nota:?|▪.*)$")), KIND("^\\s*(?:n|adj|v|adv|prep|conj|int|pron|det|art|part|num|loc)\\.(?:[ /]|$)");
     QString sense, now; bool on = false, done = false; int skip = 0; QStringList inside; QString small;        // on: the word was read; done: only examples follow
     QRegularExpressionMatchIterator it = TOKEN.globalMatch(html);
     struct { void operator()(QStringList *l, QString *s) { QString t = tidy(*s); if (!t.isEmpty() && !l->contains(t)) *l << t; s->clear(); } } keep;
@@ -48,7 +52,7 @@ Meaning::Meaning(const QString &html) {
         if (tag == "span" && !closes) { now = m.captured(3).contains("word") ? "word" : "small"; small.clear(); continue; }
         if (tag == "span" && closes) {
             if (now == "word") { if (word.isEmpty()) word = plain(small).section(',', 0, 0).trimmed(); on = true; done = false; }
-            else if (on && !done) { QString s = small.simplified(); if (MORE.match(s).hasMatch()) done = true; else if (!sense.trimmed().isEmpty()) sense += s.toUpper(); }      // "mar", "Esp": where it is said
+            else if (on && !done) { QString s = small.simplified(); if (MORE.match(s).hasMatch()) done = true; else if (!sense.trimmed().isEmpty()) sense += s.toUpper(); else if (senses.isEmpty() && s.contains(Re("^[A-Z]")) && !s.contains(Re("Arg|Amér|Esp"))) abroad = true; }      // "mar", "Esp": where it is said
             now.clear(); continue;
         }
         if (!now.isEmpty()) { small += text; continue; }
@@ -70,6 +74,30 @@ Meaning::Meaning(const QString &html) {
 
 static QString bare(QString s) { static const QString A = u("áéíóú"), B = "aeiou"; for (int i = 0; i < s.size(); i++) { int k = A.indexOf(s[i]); if (k >= 0) s[i] = B[k]; } return s; }
 
+// Whether a page is of this very word: Kobo looks for a word as it is written or as if it had no accents, and "anunció" would
+// be an "anuncio". variant: as another way of writing the one it is about, "rala" of "ralo".
+static bool names(const QString &html, const QString &w, bool variant = false) { return html.contains((variant ? "<variant name=\"" : "name=\"") + w + '"', Qt::CaseInsensitive); }
+
+// "rala" is some excrement in a far country, and what a beard is: the adjective, unless it is surely the thing ("música", "mirada").
+static Meaning likelier(const Meaning &m, const QString &w, const Meaning::Dictionary &define) {
+    static const Re THING("(?:ica|ada|ida)$"); if (!w.endsWith('a') || !m.kind.startsWith("sustantivo") || THING.match(w).hasMatch()) return m;
+    QString html = define(w.left(w.size() - 1) + 'o'); Meaning a(html); return names(html, w, true) && a.kind.startsWith("adjetivo") && (m.abroad || a.senses.size() >= m.senses.size()) ? a : m;
+}
+
+Meaning Meaning::of(const QString &written, const QString &html, const Dictionary &define) {
+    Meaning m(html); QString w = written.toLower(); if (w.contains(' ')) return m;
+    if (!m.empty() && names(html, w)) return likelier(m, w, define);
+    QStringList tries = bases(w).mid(0, 30); QString her = w.endsWith('s') ? w.left(w.size() - 1) : w, his = her.endsWith('a') ? her.left(her.size() - 1) + 'o' : QString();
+    if (bare(w) == w) for (int i = 0; i < w.size(); i++) { int k = QString("aeiou").indexOf(w[i]); if (k >= 0) tries << QString(w).replace(i, 1, u("áéíóú")[k]); }       // the book forgot the accent
+    foreach (const QString &b, tries) {
+        QString page = define(b); if (b == his && !names(page, her, true)) continue;             // "urdida" isn't an "urdido"
+        Meaning o(page); if (o.empty() || !names(page, b)) continue;
+        if (b.endsWith('r') && w != b + "es" && !o.kind.startsWith("verbo")) foreach (const QString &one, page.split("<a ")) { Meaning verb("<a " + one); if (verb.kind.startsWith("verbo")) return verb; }        // "trocó" is of the verb, not of the tool written the same
+        return likelier(o, b, define);
+    }
+    return m;
+}
+
 QStringList Meaning::bases(const QString &from) {
     QString w = from.toLower(); QStringList out; if (w.size() < 2) return out;
     struct Add { QStringList &out; const QString &w; void operator()(const QString &s) { if (s.size() > 1 && s != w && !out.contains(s)) out << s; } } add = { out, w };
@@ -82,7 +110,7 @@ QStringList Meaning::bases(const QString &from) {
     static const char *const ROOTS[][2] = { { "tuv", "tener" }, { "teng", "tener" }, { "tien", "tener" }, { "tendr", "tener" }, { "pus", "poner" }, { "pong", "poner" }, { "pondr", "poner" }, { "puest", "poner" }, { "hic", "hacer" }, { "hiz", "hacer" }, { "hag", "hacer" }, { "har", "hacer" }, { "hech", "hacer" },
         { "dij", "decir" }, { "dig", "decir" }, { "dic", "decir" }, { "dir", "decir" }, { "dich", "decir" }, { "quis", "querer" }, { "quier", "querer" }, { "adquier", "adquirir" }, { "querr", "querer" }, { "pud", "poder" }, { "pued", "poder" }, { "podr", "poder" }, { "sup", "saber" }, { "sabr", "saber" }, { "cup", "caber" }, { "cabr", "caber" }, { "vin", "venir" }, { "veng", "venir" }, { "vien", "venir" }, { "vendr", "venir" },
         { "traj", "traer" }, { "traig", "traer" }, { "duj", "ducir" }, { "duzc", "ducir" }, { "anduv", "andar" }, { "estuv", "estar" }, { "salg", "salir" }, { "saldr", "salir" }, { "valg", "valer" }, { "valdr", "valer" }, { "caig", "caer" }, { "cay", "caer" }, { "ley", "leer" }, { "crey", "creer" }, { "escrit", "escribir" }, { "abiert", "abrir" }, { "cubiert", "cubrir" }, { "muert", "morir" },
-        { "vuelt", "volver" }, { "suelt", "solver" }, { "rot", "romper" }, { "vist", "ver" }, { "rig", "regir" }, { "yerg", "erguir" }, { "irgui", "erguir" }, { "yerr", "errar" }, { "huel", "oler" }, { "jueg", "jugar" }, { "ri", "reír" }, { "rí", "reír" }, { "re", "reír" }, { "fri", "freír" }, { "frí", "freír" }, { "ve", "ver" }, { 0, 0 } };
+        { "vuelt", "volver" }, { "suelt", "solver" }, { "rot", "romper" }, { "vist", "ver" }, { "rig", "regir" }, { "yerg", "erguir" }, { "arguy", "argüir" }, { "irgui", "erguir" }, { "yerr", "errar" }, { "huel", "oler" }, { "jueg", "jugar" }, { "ri", "reír" }, { "rí", "reír" }, { "re", "reír" }, { "fri", "freír" }, { "frí", "freír" }, { "ve", "ver" }, { 0, 0 } };
     static const Re TENSE(u("^(o|a|as|amos|áis|an|e|es|en|emos|ió|ieron|e|iste|imos|isteis|eron|ó|é|ás|á|án|éis|ía|ías|íamos|ían|iera|ieras|iéramos|ieran|iese|ieses|iesen|era|eran|ese|esen|os|as|iendo|yendo|endo|)$"));
 
     // What hangs from a verb: "decirle", "sentándose", "quédese".
@@ -132,7 +160,7 @@ QStringList Meaning::bases(const QString &from) {
     foreach (const QString &s, sure + maybe) add(s + "se");                                                 // "atreverse"
 
     // Small ones and how things are done: "pueblecito", "fríamente", "bellísima".
-    if (w.endsWith("mente") && w.size() > 8) { QString a = w.left(w.size() - 5); add(a); if (a.endsWith('a')) add(a.left(a.size() - 1) + 'o'); }
+    if (w.endsWith("mente") && w.size() > 8) { QString a = w.left(w.size() - 5); if (a.endsWith('a')) add(a.left(a.size() - 1) + 'o'); add(a); }
     static const Re SMALL(u("^(.{3,}?)(ec|c)?(?:it|ill|uch)([oa])s?$")), VERY(u("^(.{2,})ísim([oa])s?$")); QRegularExpressionMatch s = SMALL.match(w), v = VERY.match(w);
     if (s.hasMatch()) {
         QString r = s.captured(1), a = s.captured(3), last = r.right(2).left(1); int vowel = QString("aeiou").indexOf(last);

@@ -155,6 +155,7 @@ void App::showLetters() {
     if (!letters->ok()) return;
     type = ui::Letters(); letters->read(); type.size = letters->sizes > 1 ? qreal(letters->size) / (letters->sizes - 1) : 0;
     type.spacing = third(letters->spacing, letters->spacings); type.margins = third(letters->margins, letters->marginSteps);
+    { nickel::Options o(N.readingPrefs); type.justified = !o.at() || !N.alignment || N.alignment(o.at()) != "left"; }        // what a book whose letters were never touched has
     library::ask("SELECT ReadingAlignment FROM content_settings WHERE ContentID = ?", QVariantList() << bookId, [this](QSqlQuery &q) { type.justified = q.value(0).toString() != "left"; });
     Act draw = [this]() { type.family = letters->family; type.weight = letters->weight; type.canWeigh = letters->canWeigh; over->show(Panel::Screen(), [this](Canvas &c) { return ui::letters(c, type); }); };
     type.font = [this, draw](int d) { int n = letters->families.size(); letters->setFamily(letters->families[(qMax(0, letters->families.indexOf(letters->family)) + d + n) % n]); draw(); };

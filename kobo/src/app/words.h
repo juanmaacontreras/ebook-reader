@@ -26,11 +26,12 @@ public:
 
     // Its places as Atril names them, EPUB CFIs: the path to a stretch of text in the chapter's document and the letters of it
     // before that place, "/4/2/6/1:14". What the conversion for the Kobo added to the document isn't counted.
-    struct Spot { QString path; int letters; };
+    struct Spot { QString path; int letters, size, solid; };           // size: of the piece; solid: without the blanks it ends with
     typedef QHash<QPair<int, int>, Spot> Spots;            // of each piece "kobo.N.M" of a file
     static Spots spots(const QString &path, const QString &id);
     static Spots spotsIn(const QByteArray &page);
     static QString spot(const Spots &s, int n, int m, int offset);      // empty: there is no such piece
+    static void settle(const Spots &s, int *n, int *m, int *at, bool end);      // an end of a mark, said by a letter that is in it
 
     // What a link of the page `from` leads to, when it is a note (its number and its text); without text it leads elsewhere in the book.
     struct Note { QString mark, text; };

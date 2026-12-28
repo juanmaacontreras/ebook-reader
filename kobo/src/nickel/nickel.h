@@ -113,6 +113,7 @@ typedef Room<128> Prefs;     // ReadingSettings, PowerSettings, ApplicationSetti
     X(void, setAutoWarm, (void *prefs, bool), "_ZN13PowerSettings19setAutoColorEnabledEb") \
     X(bool, dark, (void *prefs), "_ZN15ReadingSettings11getDarkModeEv") \
     X(void, setDark, (void *prefs, bool), "_ZN15ReadingSettings11setDarkModeEb") \
+    X(QString, alignment, (void *prefs), "_ZN15ReadingSettings23getLastReadingAlignmentEv") \
     X(double, weight, (void *prefs, const QString &family), "_ZN15ReadingSettings20getReadingFontWeightERK7QString") \
     X(void, setWeight, (void *prefs, const QString &family, double), "_ZN15ReadingSettings20setReadingFontWeightERK7QStringd") \
     X(void *, appPrefs, , "_ZTV19ApplicationSettings") \

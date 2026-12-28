@@ -228,25 +228,38 @@ int Words::atWord(int file, int word) const {
 Words::Spots Words::spots(const QString &path, const QString &id) { return spotsIn(pageOf(Zip(path), id)); }
 QString Words::spot(const Spots &s, int n, int m, int offset) { Spots::const_iterator i = s.find(qMakePair(n, m)); return i == s.end() ? QString() : i->path + ':' + QString::number(i->letters + offset); }
 
+// Kobo may give the end of a paragraph as the beginning of the next one, and a beginning as the end of what comes before.
+void Words::settle(const Spots &s, int *n, int *m, int *at, bool end) {
+    for (Spots::const_iterator k = s.find(qMakePair(*n, *m)); k != s.end() && (end ? *at <= 0 : *at >= k->size); ) {
+        int a = *n, b = *m;
+        if (!end) { if (s.contains(qMakePair(a, b + 1))) b++; else { a++; b = 1; } }
+        else if (b > 1) b--; else { a--; while (s.contains(qMakePair(a, b + 1))) b++; }
+        k = s.find(qMakePair(a, b)); if (k == s.end()) return;
+        *n = a; *m = b; *at = end ? k->solid : 0; if (!end && k->solid) return;
+    }
+}
+
 // Elements have even numbers and the text between them odd ones, whatever pieces it was cut into (foliate-js, epubcfi.js).
 Words::Spots Words::spotsIn(const QByteArray &page) {
     struct Level { int elements, letters; };               // of an element that is open: those it has so far, and the letters since the last one
     Spots r; QVector<Level> levels; QVector<bool> open; QString text; const char *p = page.constData(), *end = p + page.size();       // open: whether each tag is of the original document
+    Spots::iterator piece = r.end();                        // the one whose text comes next
     while (p < end) {
         if (*p != '<') {
             const char *to = (const char *)memchr(p, '<', end - p); if (!to) to = end;
-            if (!levels.isEmpty()) { text.resize(0); decode(p, to, &text); levels.last().letters += text.size(); }
+            if (!levels.isEmpty()) { text.resize(0); decode(p, to, &text); levels.last().letters += text.size(); if (piece != r.end()) { int k = text.size(); while (k > 0 && text[k - 1].isSpace()) k--; if (k) piece->solid = piece->size + k; piece->size += text.size(); } }
             p = to; continue;
         }
         if (!strncmp(p, "<!--", 4)) { const char *q = strstr(p, "-->"); p = q ? q + 3 : end; continue; }
         if (!strncmp(p, "<![CDATA[", 9)) { const char *q = strstr(p, "]]>"); if (!q) break; if (!levels.isEmpty()) levels.last().letters += QString::fromUtf8(p + 9, q - p - 9).size(); p = q + 3; continue; }
         const char *to = (const char *)memchr(p, '>', end - p); if (!to) break;
         if (p[1] == '!' || p[1] == '?') { p = to + 1; continue; }
+        piece = r.end();
         if (p[1] == '/') { if (open.isEmpty()) break; if (open.last()) levels.remove(levels.size() - 1); open.remove(open.size() - 1); p = to + 1; continue; }
         QByteArray tag = QByteArray::fromRawData(p, to - p); bool empty = to[-1] == '/', span = tag.startsWith("<span") && tag.contains("koboSpan"), ours = span || tag.contains("id=\"book-columns\"") || tag.contains("id=\"book-inner\"");
         if (span && !levels.isEmpty()) {
             int k = tag.indexOf("\"kobo."), dot = k < 0 ? -1 : tag.indexOf('.', k + 6);
-            if (dot > 0) { QString path; for (int i = 1; i < levels.size(); i++) path += '/' + QString::number(levels[i - 1].elements * 2); Spot s = { path + '/' + QString::number(levels.last().elements * 2 + 1), levels.last().letters }; r.insert(qMakePair(atoi(tag.constData() + k + 6), atoi(tag.constData() + dot + 1)), s); }
+            if (dot > 0) { QString path; for (int i = 1; i < levels.size(); i++) path += '/' + QString::number(levels[i - 1].elements * 2); Spot s = { path + '/' + QString::number(levels.last().elements * 2 + 1), levels.last().letters, 0, 0 }; piece = r.insert(qMakePair(atoi(tag.constData() + k + 6), atoi(tag.constData() + dot + 1)), s); }
         }
         if (!ours) { if (!levels.isEmpty()) { levels.last().elements++; levels.last().letters = 0; } if (!empty) { Level l = { 0, 0 }; levels << l; } }
         if (!empty) open << !ours;

@@ -4,7 +4,7 @@ A temporary account imports the sample book in the real app (headless
 Chromium), which builds and uploads its KEPUB; then this script acts as a Kobo
 against the deployed function (supabase/functions/kobo): initialization, library
 sync, metadata, download, cover, reading-state reports, a place from "another
-device", removal. Everything the test created is deleted at the end.
+device", what our own interface asks (POST atril), removal. Everything the test created is deleted at the end.
 
     SUPABASE_PAT=... python tools/kobo_e2e.py [--url http://localhost:5173]
 
@@ -17,8 +17,10 @@ import gzip
 import hashlib
 import io
 import json
+import re
 import secrets
 import time
+import uuid
 import zipfile
 from datetime import datetime, timedelta, timezone
 
@@ -255,6 +257,44 @@ def main() -> None:
         check(st() == "reading" and pos["device"] == "phone-e2e" and (pos["section"], pos["sentence"]) == (s2["i"], k6),
               "the Kobo saying later it took «Por leer» doesn't undo the reading done on the phone since")
         check(told() == [], "…and that echo is done with")
+
+        print("kobo: what our interface asks (POST atril)")
+        uuid4 = lambda: str(uuid.uuid4())  # noqa: E731
+
+        def talk(**more):
+            return http("POST", f"{base}/atril", {"atril": 1, "version": 1, "words": False, "marks": [], "gone": [], "read": [], **more}, kobo)
+
+        def ends(k: int) -> tuple[str, str]:  # where a sentence of that chapter begins and ends, as the Kobo says it: paths of the document
+            parent, a, b = re.fullmatch(r"epubcfi\([^!]*!([^!]*)\)", re.sub(r"\[[^\]]*\]", "", s2["sentences"][k]["c"]))[1].split(",")
+            return parent + a, parent + b
+
+        (a1, b1), (a2, b2) = ends(1), ends(2)
+        half = f"{a1.rsplit(':', 1)[0]}:{int(a1.rsplit(':', 1)[1]) + 3}"
+        mark = lambda **m: {"id": uuid4(), "book": bid, "file": fl["p"], "text": "palabra", "note": "", "made": ts(later()), "n": 2, "n2": 2,  # noqa: E731
+                            "start": a1, "start2": a1, "from": half, "to": b1, **m}
+        one, two, off = mark(), mark(text="dos oraciones", n2=3, start2=a2, to=b2, note="una nota"), mark(text="otra", start="/4/2/99:0")
+        t1 = later()
+        phone(None, s2, 3)
+        http("POST", f"{URL}/rest/v1/reading_sessions", {"id": uuid4(), "book_id": bid, "kind": "read", "device": "phone-e2e", "device_kind": "phone", "started_at": ts(t1), "ended_at": ts(t1), "seconds": 60}, user)
+        status, _, r = talk(book=bid, here={"file": fl["p"], "n": 2, "when": ts(t1)}, zone=-180, marks=[one, two, off],
+                            read=[{"id": uuid4(), "book": bid, "from": ts(t1 - timedelta(minutes=4)), "to": ts(t1), "words": 800, "seconds": 240}])
+        check(status == 200 and r["atril"] == 1 and {one["id"], two["id"], off["id"]} <= set(r["done"]) and len(r["done"]) == 4, "what was marked and read is taken, each thing by its id")
+        check((r["place"] or {}).get("n") == 4 and r["place"]["file"] == fl["p"] and r["place"]["newer"] and r["place"]["by"] == "phone", "the phone's newer place comes in the same answer")
+        rows = {x["id"]: x for x in sql(f"select id, cfi, text, note, color, section from highlights where book_id = {lit(bid)}")}
+        path = lambda cfi: re.sub(r"\[[^\]]*\]", "", cfi)  # noqa: E731
+        check(rows[one["id"]]["color"] == "blue" and rows[two["id"]]["color"] == "green" and rows[two["id"]]["note"] == "una nota" and rows[one["id"]]["section"] == s2["i"], "highlights: a word in blue, a phrase in green, with its note")
+        check(half.rsplit(":", 1)[1] in rows[one["id"]]["cfi"] and path(rows[off["id"]]["cfi"]) == path(s2["sentences"][1]["c"]), "…to the letter; the whole sentence when both don't see the chapter alike")
+        want = sql(f"select sum(seconds)::int s from reading_sessions where book_id = {lit(bid)}")[0]["s"]
+        sm = r["summary"]
+        check(len(sm["days"]) == 8 and sum(sm["days"]) + sm["before"] == want and sm["known"].get(bid) == 9, f"summary: {want} s read, and the Kobo's 9 minutes known")
+        check(any(x["book"] == bid for x in sm["books"]), "…with the book's own hours")
+        _, _, r = talk(book=bid, here={"file": fl["p"], "n": 2, "when": ts(t1)}, seen=r["place"]["at"], words=True, marks=[one], gone=[{"id": two["id"], "when": ts(later())}])
+        check(r["place"] is None and "summary" not in r and set(r["done"]) == {one["id"], two["id"]}, "told once: the same place isn't told again, and sending a mark twice does no harm")
+        check({w["text"] for w in r["words"]} == {"palabra", "otra"}, "the words kept, for the asleep screen")
+        left = {x["id"]: x["deleted"] for x in sql(f"select id, deleted from highlights where book_id = {lit(bid)}")}
+        check(left == {one["id"]: False, two["id"]: True, off["id"]: False}, "a mark taken off the Kobo goes from Atril")
+        status, _, _ = http("POST", f"{base}/atril", {"atril": 9}, kobo)
+        check(status == 400, "a contract it doesn't know is refused")
 
         print("kobo: finished, then removed on the device")
         report("kobo.5.1", 9, "Finished", later(), fl["p"])

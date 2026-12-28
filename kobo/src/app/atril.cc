@@ -49,6 +49,7 @@ public:
         QString file; Words::Spots s;
         for (int i = 0; i < talk.marks.size(); i++) {
             atril::Mark &m = talk.marks[i]; if (m.file != file) { file = m.file; s = Words::spots(Words::fileOf(m.book), file); }
+            Words::settle(s, &m.n, &m.m, &m.at, false); Words::settle(s, &m.n2, &m.m2, &m.at2, true);
             m.from = Words::spot(s, m.n, m.m, m.at); m.to = Words::spot(s, m.n2, m.m2, m.at2); m.start = Words::spot(s, m.n, 1, 0); m.start2 = Words::spot(s, m.n2, 1, 0); m.file = Words::insideOf(m.file);
         }
         json = atril::write(talk);
@@ -160,7 +161,7 @@ int App::paceIn(const QString &language) const { return store::get("pace").toMap
 // A page was turned. Where it begins is asked once it is drawn, not to make it wait.
 void App::timePage() {
     if (!atril::isBook(bookId)) return;
-    static QElapsedTimer clock; if (!clock.isValid()) clock.start();
+    static Stopwatch clock; if (!clock.isValid()) clock.start();
     qint64 now = clock.elapsed(); QWidget *in = book;
     later(this, 400, [this, now, in]() {
         if (book != in || rest != Awake) return;

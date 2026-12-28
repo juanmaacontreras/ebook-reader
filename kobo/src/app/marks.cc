@@ -11,19 +11,13 @@ using nickel::N;
 static QObjectList kobos(const char *className) { QObjectList l; foreach (QObject *o, nickel::window()->findChildren<QObject *>()) if (nickel::is(o, className)) l << o; return l; }
 static QObject *menuOf(QObject *selection) { foreach (QObject *o, selection->findChildren<QObject *>() + kobos("SelectionMenuController")) if (nickel::is(o, "SelectionMenuController")) return o; return 0; }
 
-// Kobo looks for a word only as it is written, or as if it had no accents: "anunció" would be an "anuncio". `html`: what it found.
-static Meaning meaningOf(const QString &w, const QString &html) {
-    Meaning m(html); if (w.contains(' ') || html.contains("name=\"" + w + '"', Qt::CaseInsensitive)) return m;
-    foreach (const QString &b, Meaning::bases(w).mid(0, 30)) { Meaning of(nickel::define(b)); if (!of.empty() && of.word == b) return of; }
-    return m;
-}
 // Kobo brings the dictionary of its own language along with the books.
 static bool hasDictionary(const QString &book) {
     QString l = "es"; library::ask("SELECT Language FROM content WHERE ContentID = ? AND ContentType = '6'", QVariantList() << book, [&l](QSqlQuery &q) { if (!q.value(0).toString().isEmpty()) l = q.value(0).toString().left(2).toLower(); });
     QStringList names("dicthtml-" + l + "*.zip"); if (l == "en") names << "dicthtml.zip"; return !QDir("/mnt/onboard/.kobo/dict").entryList(names, QDir::Files).isEmpty();
 }
-Meaning App::look(const QString &word) { return meaningOf(word, nickel::define(word)); }
-void App::defined(const QString &what, const QString &html) { chosenText = what.simplified(); meaning = meaningOf(chosenText, html); }
+Meaning App::look(const QString &word) { return Meaning::of(word, nickel::define(word), nickel::define); }
+void App::defined(const QString &what, const QString &html) { chosenText = what.simplified(); meaning = Meaning::of(chosenText, html, nickel::define); }
 
 // Kobo has just looked it up and would show its own window: ours takes its place. It comes here again each time the ends
 // of what is chosen are moved, and when a mark already made is touched.

@@ -22,7 +22,7 @@ void later(QObject *owner, int ms, const Act &act) {
     QObject::connect(t, &QTimer::timeout, [t, act]() { t->deleteLater(); act(); }); t->start(ms);
 }
 
-App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new Panel(window)), top(new Panel(window)), lid(new Panel(window)), book(0), where(SHELF), keyed(false), searched(false), syncing(false), syncFailed(false), turns(0), letters(0), hit(0), resultsPage(1), allBook(false), rest(Awake), zoom(1), lamp(0), ours(false), barOpen(false), following(false), refreshing(false), taking(false), stale(false), swallow(false), minute(0), talking(false), again(false), touched(false) {
+App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new Panel(window)), top(new Panel(window)), lid(new Panel(window)), book(0), where(SHELF), keyed(false), searched(false), syncing(false), syncFailed(false), turns(0), letters(0), hit(0), resultsPage(1), allBook(false), rest(Awake), zoom(1), lamp(0), ours(false), barOpen(false), following(false), refreshing(false), taking(false), stale(false), swallow(false), minute(0), talking(false), again(false), touched(false), atFile(0), atPage(0) {
     it = this; if (!loadFonts()) nickel::log("the letters didn't load");
     Panel::page = [this]() { return pageImage(); };
     home.cover = library::cover; home.go = [this](int p) { home.page = p; drawShelf(); };
@@ -30,7 +30,7 @@ App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new P
     if (N.lightNew && N.light && N.minLight && N.maxLight && N.setLight) { lamp = ::operator new(256); memset(lamp, 0, 256); N.lightNew(lamp, this); }
     static const char *const NEWS[] = { "volumeChanged(Volume)", "volumeRemoved(Volume)", "volumeAddedOrRemoved()", "volumeDownloadStatusChanged()" };
     if (N.volumes) for (int i = 0; i < 4; i++) nickel::listen(N.volumes(), NEWS[i], [this](void **) { libraryChanged(); });
-    home.summary = [this]() { showSummary(); }; home.settings = [this]() { showSettings(); }; applyTheme(); listenToKobo(); listenAlone();
+    home.summary = [this]() { showSummary(); }; home.settings = [this]() { showSettings(); }; applyTheme(); listenToKobo(); listenAlone(); later(this, 4000, [this]() { talk(); });       // the Wi-Fi may have come before this
     qApp->installEventFilter(this); attach();
 }
 
