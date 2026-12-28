@@ -110,9 +110,10 @@ static QString plain(QWidget *label) {
     QString s = l->text(); s.replace(QRegularExpression("<br ?/?>|\\s+", QRegularExpression::CaseInsensitiveOption), " ").remove(QRegularExpression("<[^>]*>")).replace("&nbsp;", " ").replace("&amp;", "&"); return s.trimmed();
 }
 
-// A window of Kobo's is about to show. Its questions are asked by ours, in its own words, and the answer goes to its buttons.
-// What it only tells (tips about its own screens, a sync that failed) isn't shown: ours says it in its place. Except why a
-// book that was just touched doesn't open.
+// A window of Kobo's is about to show. Its questions are asked by ours, in its own words, and the answer goes to its buttons,
+// only to one that it shows. What it just tells (`told`: tips about its own screens, a sync that failed) isn't shown: ours says
+// it in its place. Except why a book that was just touched doesn't open. Any other, even with a single button, is his to
+// answer: one of them deletes what is on the Kobo ("Critical Error").
 void App::asks(QWidget *d) {
     if (d->findChild<QStackedWidget *>()) return;            // where its views live
     if (!nickel::is(d, "ConfirmationDialog")) { nickel::log("Kobo's window: %s %s", d->metaObject()->className(), qPrintable(d->objectName())); return; }
@@ -121,13 +122,16 @@ void App::asks(QWidget *d) {
         if (!dialog || !dialog->isVisible() || !N.yesOf || !N.noOf) return;
         Ask a; a.yes = plain(N.yesOf(dialog)); a.no = plain(N.noOf(dialog)); QStringList texts;
         foreach (QLabel *l, dialog->findChildren<QLabel *>()) { QString t = plain(l); if (l->isVisibleTo(dialog) && !t.isEmpty() && l != N.yesOf(dialog) && l != N.noOf(dialog)) texts << t; }
-        a.question = texts.value(0); a.text = QStringList(texts.mid(1)).join(" "); if (a.yes.isEmpty()) { a.yes = a.no.isEmpty() ? "OK" : a.no; a.no.clear(); }       // only one button
-        nickel::log("Kobo asks: %s | %s | %s | %s", qPrintable(a.question), qPrintable(a.text), qPrintable(a.no), qPrintable(a.yes));
-        if (a.no.isEmpty() && !(opening.isValid() && opening.elapsed() < 10000)) { answer(dialog, true); return; }
-        a.onYes = [this, dialog]() { asking = 0; closeOver(); if (dialog) answer(dialog, true); }; a.onNo = [this, dialog]() { asking = 0; closeOver(); if (dialog) answer(dialog, false); };
-        sheet([a](Canvas &c) { return ask(c, a); }, a.no.isEmpty() ? a.onYes : a.onNo); asking = dialog;
+        a.question = texts.value(0); a.text = QStringList(texts.mid(1)).join(" "); bool single = a.yes.isEmpty() || a.no.isEmpty(), yes = !a.yes.isEmpty(), only = dialog == told;       // yes: which one a single button is
+        nickel::log("Kobo %s: %s | %s | %s | %s", only ? "says" : "asks", qPrintable(a.question), qPrintable(a.text), qPrintable(a.no), qPrintable(a.yes));
+        if (single && only && !(opening.isValid() && opening.elapsed() < 10000)) { answer(dialog, yes); return; }
+        if (single) { a.yes = yes ? a.yes : a.no.isEmpty() ? "OK" : a.no; a.no.clear(); } else yes = true;
+        a.onYes = [this, dialog, yes]() { asking = 0; closeOver(); if (dialog) answer(dialog, yes); }; a.onNo = [this, dialog]() { asking = 0; closeOver(); if (dialog) answer(dialog, false); };
+        sheet([a](Canvas &c) { return ask(c, a); }, !single ? a.onNo : only ? a.onYes : Act([]() { })); asking = dialog;
     });
 }
+
+void App::tells(QWidget *d) { told = d; }
 
 void App::answer(QWidget *d, bool yes) {
     QWidget *b = yes ? N.yesOf(d) : N.noOf(d); QPointer<QWidget> dialog(d);

@@ -31,6 +31,7 @@ public:
     enum Rest { Awake, Asleep, Off, Empty, Lent };         // Lent: the storage is in the PC's hands
     void rests(Rest why);
     void plugged(bool toPc);                               // a cable that charges
+    void tells(QWidget *dialog);                           // Kobo made a window that only tells something
 
 protected:
     bool eventFilter(QObject *o, QEvent *e);
@@ -86,7 +87,7 @@ private:
     ui::Home home; QVector<ui::Book> books; ui::Book card, held;
     ui::Bar bar; library::Contents contents; Way way; int turns; ui::Index chapters; ui::Letters type; nickel::Letters *letters;
     QSharedPointer<Words> text; QString query; ui::Keys keys; ui::Results results; QVector<Words::Hit> everywhere, hits; int hit, resultsPage; Way hitFrom; bool allBook;
-    Rest rest; QPointer<QWidget> restView, asking; ui::Rest kept; ui::Book last; QString lastChapter; ui::Strip note, waiting; QString noted, waits;      // asking: Kobo's window that our question speaks for; noted: what the line at the bottom is about; waiting: the one for when it wakes up
+    Rest rest; QPointer<QWidget> restView, asking, told; ui::Rest kept; ui::Book last; QString lastChapter; ui::Strip note, waiting; QString noted, waits;      // asking: Kobo's window that our question speaks for; told: its last one that only tells; noted: what the line at the bottom is about; waiting: the one for when it wakes up
     QPointer<QObject> choice; QString chosenText; Meaning meaning; ui::Word word;      // what is chosen on the page
     QImage picture; QString caption; qreal zoom; QPointF middle;       // the picture at full screen
     QImage page;                                           // the page as it was before anything went over it

@@ -70,6 +70,10 @@ HOOK(void, showPowerOffView, (QObject *power)) { real_showPowerOffView(power); u
 HOOK(void, showBatteryLowView, (QObject *power)) { real_showBatteryLowView(power); if (App::it) App::it->rests(App::Empty); }
 // A cable to a PC: one keeps on reading, and the files are lent only if asked.
 HOOK(void, doPluggedConnection, (QObject *plug)) { if (App::it) App::it->plugged(true); else real_doPluggedConnection(plug); }
+// Its windows with nothing but an OK.
+HOOK(QWidget *, okDialog, ()) { QWidget *d = real_okDialog(); if (App::it) App::it->tells(d); return d; }
+HOOK(QWidget *, showOKDialog, (const QString &title, const QString &text)) { QWidget *d = real_showOKDialog(title, text); if (App::it) App::it->tells(d); return d; }
+HOOK(QWidget *, showErrorDialog, (const QString &title, const QString &text)) { QWidget *d = real_showErrorDialog(title, text); if (App::it) App::it->tells(d); return d; }
 // Kobo's own reminders and its search for a new version of itself: ours is made for the one that is here.
 HOOK(void, toast, (QObject *window, const QString &title, const QString &text, int ms)) { if (App::it) nickel::log("Kobo says: %s. %s", qPrintable(title), qPrintable(text)); else real_toast(window, title, text, ms); }
 HOOK(void, maybeRemindWifi, (const void *since)) { if (!App::it) real_maybeRemindWifi(since); }
@@ -93,6 +97,9 @@ static struct nh_hook hooks[] = {
     TAKE(showPowerOffView, "_ZN22N3PowerWorkflowManager16showPowerOffViewEv"),
     TAKE(showBatteryLowView, "_ZN22N3PowerWorkflowManager18showBatteryLowViewEv"),
     TAKE(doPluggedConnection, "_ZN19PlugWorkflowManager19doPluggedConnectionEv"),
+    TAKE(okDialog, "_ZN25ConfirmationDialogFactory11getOKDialogEv"),
+    TAKE(showOKDialog, "_ZN25ConfirmationDialogFactory12showOKDialogERK7QStringS2_"),
+    TAKE(showErrorDialog, "_ZN25ConfirmationDialogFactory15showErrorDialogERK7QStringS2_"),
     TAKE(toast, "_ZN20MainWindowController5toastERK7QStringS2_i"),
     TAKE(maybeRemindWifi, "_ZN18WifiReminderDialog9maybeShowERK9QDateTime"),
     TAKE(addUpgradeCheck, "_ZN10SyncClient15addUpgradeCheckEbi"),
