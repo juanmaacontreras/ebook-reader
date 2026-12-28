@@ -206,7 +206,7 @@ qreal letters(Canvas &c, const Letters &l) {
     std::function<void(int)> font = l.font;
     c.line(say::font(), LABEL, 28, y, 118, 66, Text);
     iconButton(c, "back", 146, y + 5, [font]() { font(-1); }); iconButton(c, "forward", 466, y + 5, [font]() { font(1); });
-    Type sample(400, 25); sample.face = l.family; c.line(l.family, sample, 210, y, 248, 66, Text, Center); y += 66;
+    Type sample(400, 25); sample.face = l.family; c.line(l.family.isEmpty() ? say::bookFont() : l.family, sample, 210, y, 248, 66, Text, Center); y += 66;
     c.line(say::size(), LABEL, 28, y, 118, 66, Text);
     qreal small = c.line("A", Type(700, 17), 160, y, 40, 66, Text), big = Canvas::width("A", Type(700, 26));
     c.line("A", Type(700, 26), 508 - big, y, 40, 66, Text); slider(c, 160 + small + 12, y + 5, 348 - small - big - 24, l.size, l.setSize); y += 66;
@@ -238,18 +238,18 @@ static const Type SENSE(400, 20, 0, 1.42);
 static const int SENSE_LINES = 11;            // what fits without covering the line being read
 
 // Senses that fit together: a long definition is read in parts.
-static QVector<QPair<int, int> > stretches(const QStringList &senses) {
+static QVector<QPair<int, int> > stretches(const QStringList &senses, int most) {
     QVector<QPair<int, int> > out; int from = 0, lines = 0;
     for (int i = 0; i < senses.size(); i++) {
         int n = qRound(Canvas::measure(LIGHT, [&](Canvas &m) { return m.text(senses[i], SENSE, 0, 0, senses.size() > 1 ? 456 : 480, Text); }) / (SENSE.line * SENSE.size));
-        if (i > from && lines + n > SENSE_LINES) { out << qMakePair(from, i); from = i; lines = 0; }
+        if (i > from && lines + n > most) { out << qMakePair(from, i); from = i; lines = 0; }
         lines += n;
     }
     out << qMakePair(from, senses.size()); return out;
 }
 
 qreal word(Canvas &c, const Word &w) {
-    QVector<QPair<int, int> > parts = stretches(w.senses); int part = qBound(0, w.part, parts.size() - 1);
+    QVector<QPair<int, int> > parts = stretches(w.senses, w.room > 0 ? qBound(4, int((w.room - 198) / (SENSE.line * SENSE.size)), SENSE_LINES) : SENSE_LINES); int part = qBound(0, w.part, parts.size() - 1);
     struct { qreal operator()(Canvas &c, const Word &w, QPair<int, int> r, qreal y) {
         Type t(800, 31, -.6, 1.15); qreal n = c.line(w.word, t, 28, y, 480, 35.65, Text);
         if (!w.kind.isEmpty() && n < 380) c.at(w.kind, Type(400, 18), 28 + n + 12, baseline(t, y + 35.65 / 2), 480 - n - 12, Muted);

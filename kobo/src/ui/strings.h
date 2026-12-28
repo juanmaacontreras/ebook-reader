@@ -35,7 +35,7 @@ SAY(emptyText, "Agregá un EPUB en Atril y aparece acá.")
 // reading
 inline QString backTo(int page) { return "Volver a la " + number(page); }
 SAY(index, "Índice")
-SAY(font, "Letra") SAY(size, "Tamaño") SAY(weight, "Grosor") SAY(spacing, "Interlineado") SAY(margins, "Márgenes") SAY(justified, "Justificado")
+SAY(font, "Letra") SAY(bookFont, "La del libro") SAY(size, "Tamaño") SAY(weight, "Grosor") SAY(spacing, "Interlineado") SAY(margins, "Márgenes") SAY(justified, "Justificado")
 inline QStringList spacings() { return QStringList() << "Justo" << "Normal" << "Amplio"; }
 inline QStringList marginSizes() { return QStringList() << "Chicos" << "Medios" << "Grandes"; }
 SAY(finished, "¿Lo terminaste?") SAY(notYet, "Todavía no") SAY(yesFinished, "Sí, terminado")

@@ -21,7 +21,7 @@ void later(QObject *owner, int ms, const Act &act) {
     QObject::connect(t, &QTimer::timeout, [t, act]() { t->deleteLater(); act(); }); t->start(ms);
 }
 
-App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new Panel(window)), top(new Panel(window)), book(0), backTo(0), turns(0), letters(0), hit(0), hitFrom(0), resultsPage(1), allBook(false), lamp(0), ours(false), barOpen(false), minute(0) {
+App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new Panel(window)), top(new Panel(window)), book(0), backTo(0), turns(0), letters(0), hit(0), hitFrom(0), resultsPage(1), allBook(false), lamp(0), ours(false), barOpen(false), taking(false), stale(false), swallow(false), minute(0) {
     it = this; if (!loadFonts()) nickel::log("the letters didn't load");
     Panel::page = [this]() { return pageImage(); };
     home.cover = library::cover; home.go = [this](int p) { home.page = p; drawShelf(); };
@@ -43,7 +43,7 @@ QImage App::pageImage() {
     if (!page.isNull() || !book) return page;
     QWidget *w = book->window(); QPaintDevice *d = w->backingStore() ? w->backingStore()->paintDevice() : 0;
     if (!over->isVisible() && !top->isVisible() && !base->isVisible() && d && d->devType() == QInternal::Image) page = static_cast<QImage *>(d)->convertToFormat(QImage::Format_RGB32);
-    else { page = QImage(w->size(), QImage::Format_RGB32); page.fill(Panel::look(Paper)); book->render(&page, book->mapTo(w, QPoint())); }
+    else { taking = true; page = QImage(w->size(), QImage::Format_RGB32); page.fill(Panel::look(Paper)); book->render(&page, book->mapTo(w, QPoint())); taking = false; }
     return page;
 }
 
@@ -111,14 +111,26 @@ void App::setLight(qreal at, bool done) {
 // --- events ------------------------------------------------------------------------------------------------------------------
 
 bool App::eventFilter(QObject *o, QEvent *e) {
-    // While something of ours is over the page, a finger on the page only puts it away.
-    if (over->isVisible() && !base->isVisible()) switch (e->type()) {
-        case QEvent::TouchBegin: case QEvent::MouseButtonPress: case QEvent::TouchUpdate: case QEvent::TouchEnd: case QEvent::MouseMove: case QEvent::MouseButtonRelease: {
-            QWidget *w = qobject_cast<QWidget *>(o); if (!w || w == over || w == top) break;
-            if (e->type() == QEvent::TouchBegin || e->type() == QEvent::MouseButtonPress) later(this, 0, [this]() { if (over->outside) { Act f = over->outside; f(); } else closeOver(); });
-            e->accept(); return true;
-        }
-        default: break;
+    // While something of ours is over the page, a finger on the page only puts it away. Qt makes the finger into a gesture
+    // before asking here, so the gesture is stopped too, until that finger leaves.
+    bool sheet = over->isVisible() && !base->isVisible();
+    switch (e->type()) {
+    case QEvent::TouchBegin: case QEvent::MouseButtonPress: case QEvent::TouchUpdate: case QEvent::TouchEnd: case QEvent::MouseMove: case QEvent::MouseButtonRelease: {
+        bool begins = e->type() == QEvent::TouchBegin || e->type() == QEvent::MouseButtonPress;
+        if (begins && !sheet) swallow = false;
+        if (!sheet && !swallow) break;
+        QWidget *w = qobject_cast<QWidget *>(o); if (!w || w == over || w == top || w == base) break;
+        if (nickel::is(w, "SelectionHandle")) { if (begins) later(this, 0, [this]() { closeOver(); }); break; }      // a word grows into a phrase
+        if (begins && !swallow) { swallow = true; later(this, 0, [this]() { if (over->outside) { Act f = over->outside; f(); } else closeOver(); }); }
+        e->accept(); return true;
+    }
+    case QEvent::Gesture: case QEvent::GestureOverride: if (sheet || swallow) return true; break;
+    case QEvent::Paint: {                                  // the page changed under a sheet: so do the lines its edge cuts
+        if (!sheet || taking || stale || !book || !o->isWidgetType() || !book->isAncestorOf(static_cast<QWidget *>(o))) break;
+        stale = true; later(this, 250, [this]() { stale = false; page = QImage(); if (over->isVisible() && !base->isVisible()) { over->redraw(); if (top->isVisible()) top->redraw(); } });
+        break;
+    }
+    default: break;
     }
     return QObject::eventFilter(o, e);
 }

@@ -10,7 +10,7 @@ using nickel::N;
 static const int KEEP_WAY_BACK = 12;                       // page turns after which a jump is where one reads
 
 void App::enterBook(QWidget *view) {
-    book = view; bookId = nickel::openBook(); backTo = turns = 0; text.clear(); hits.clear(); contents = library::contents(bookId);
+    book = view; bookId = nickel::openBook(); backTo = turns = 0; text.clear(); hits.clear(); readContents();
     Act show = [this, view]() { if (book != view || !ours) return; ours = false; base->putAway(); };
     nickel::listen(view, "readerDoneLoading()", [this, show](void **) { later(this, 0, show); });
     nickel::listen(view, "pageChanged(int)", [this](void **) { later(this, 0, [this]() { turned(); }); });
@@ -45,7 +45,7 @@ int App::chapterOf(int file, int at) const {
     return best;
 }
 
-void App::barAsked() { if (over->isVisible()) closeOver(); else if (book) showBar(); }
+void App::barAsked() { nickel::log("bar asked"); if (over->isVisible()) closeOver(); else if (book) showBar(); }
 
 void App::showBar() {
     barOpen = true; bar.back = []() { N.closeBook(); };
@@ -69,7 +69,7 @@ void App::fillBar() {
     if (c < 0 || c >= contents.entries.size()) c = chapterOf(file, 0);
     bar.chapter = c >= 0 && c < contents.entries.size() ? contents.entries[c].title : N.chapterTitle(book);
     bar.left = say::page(p); bar.right = "de " + say::number(all);
-    if (contents.total <= 0) contents = library::contents(bookId);          // Nickel counts the words the first time a book is opened
+    if (contents.total <= 0) readContents();                              // Nickel counts the words the first time a book is opened
     if (backTo || contents.total <= 0) return;
     int read = qreal(p - 1) / qMax(1, all) * contents.total;                 // Nickel's pages all have the same words
     int end = contents.total; for (int i = c + 1; c >= 0 && i < contents.entries.size(); i++) if (contents.entries[i].before > read) { end = contents.entries[i].before; break; }
@@ -103,11 +103,14 @@ static void split(const QString &whole, QString *number, QString *title) {
     *number = n; *title = m.captured(2); (*title)[0] = (*title)[0].toUpper();
 }
 
+void App::readContents() {
+    contents = library::contents(bookId); chapters = Index();
+    foreach (const library::Entry &e, contents.entries) { Chapter c; split(e.title, &c.number, &c.title); c.minutes = e.words < 0 ? -1 : minutes(e.words); c.depth = e.depth; chapters.chapters << c; }
+}
+
 void App::showIndex() {
     int now = N.tocIndex(book); if (now < 0) now = chapterOf(N.fileIndex(book), 0);
-    chapters = Index(); chapters.current = now;
-    foreach (const library::Entry &e, contents.entries) { Chapter c; split(e.title, &c.number, &c.title); c.minutes = e.words < 0 ? -1 : minutes(e.words); c.depth = e.depth; chapters.chapters << c; }
-    chapters.page = 1 + qMax(0, now) / Index::ROWS; chapters.close = [this]() { backToPage(); };
+    chapters.current = now; chapters.page = 1 + qMax(0, now) / Index::ROWS; chapters.close = [this]() { backToPage(); };
     chapters.go = [this](int p) { chapters.page = p; base->redraw(); }; chapters.open = [this](int i) { openChapter(i); };
     whole([this](Canvas &c) { ui::index(c, chapters); });
 }
@@ -126,16 +129,15 @@ static int fromThird(int i, int steps) { return qBound(0, qRound((i * 2 + 1) / 6
 void App::showLetters() {
     if (!letters) letters = new nickel::Letters(book);
     if (!letters->ok()) return;
-    Act read = [this]() {
-        letters->read(); type.family = letters->name; type.size = letters->sizes > 1 ? qreal(letters->size) / (letters->sizes - 1) : 0; type.weight = letters->weight; type.canWeigh = letters->canWeigh;
-        type.spacing = third(letters->spacing, letters->spacings); type.margins = third(letters->margins, letters->marginSteps); type.justified = letters->justified;
-    };
-    Act draw = [this]() { over->show(Panel::Screen(), [this](Canvas &c) { return ui::letters(c, type); }); };
-    type.font = [this, read, draw](int d) { int n = letters->families.size(); if (!n) return; letters->setFamily(letters->families[(letters->families.indexOf(letters->family) + d + n) % n]); read(); draw(); };
+    type = ui::Letters(); letters->read(); type.size = letters->sizes > 1 ? qreal(letters->size) / (letters->sizes - 1) : 0;
+    type.spacing = third(letters->spacing, letters->spacings); type.margins = third(letters->margins, letters->marginSteps);
+    library::ask("SELECT ReadingAlignment FROM content_settings WHERE ContentID = ?", QVariantList() << bookId, [this](QSqlQuery &q) { type.justified = q.value(0).toString() != "left"; });
+    Act draw = [this]() { type.family = letters->family; type.weight = letters->weight; type.canWeigh = letters->canWeigh; over->show(Panel::Screen(), [this](Canvas &c) { return ui::letters(c, type); }); };
+    type.font = [this, draw](int d) { int n = letters->families.size(); letters->setFamily(letters->families[(qMax(0, letters->families.indexOf(letters->family)) + d + n) % n]); draw(); };
     type.setSize = [this, draw](qreal at, bool done) { type.size = at; draw(); if (done) letters->setSize(qRound(at * (letters->sizes - 1))); };
-    type.setWeight = [this, draw](qreal at, bool done) { type.weight = at; draw(); if (done) letters->setWeight(at); };
-    type.setSpacing = [this, draw](int i) { type.spacing = i; draw(); letters->setSpacing(fromThird(i, letters->spacings)); };
-    type.setMargins = [this, draw](int i) { type.margins = i; draw(); letters->setMargins(fromThird(i, letters->marginSteps)); };
+    type.setWeight = [this, draw](qreal at, bool done) { letters->weight = at; draw(); if (done) letters->setWeight(at); };
+    type.setSpacing = [this, draw](int i) { if (i == type.spacing) return; type.spacing = i; draw(); letters->setSpacing(fromThird(i, letters->spacings)); };
+    type.setMargins = [this, draw](int i) { if (i == type.margins) return; type.margins = i; draw(); letters->setMargins(fromThird(i, letters->marginSteps)); };
     type.justify = [this, draw]() { type.justified = !type.justified; draw(); letters->setJustified(type.justified); };
-    closeOver(); read(); draw();
+    closeOver(); draw();
 }

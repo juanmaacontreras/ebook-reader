@@ -2,7 +2,9 @@
 // longer has comes out null, and what needed it stays off instead of breaking the rest.
 #pragma once
 #include <QObject>
+#include <QSharedPointer>
 #include <QString>
+#include <QStringList>
 #include <QVariant>
 #include <QVector>
 #include <QWidget>
@@ -51,6 +53,13 @@ typedef Room<128> Prefs;     // ReadingSettings, PowerSettings, ApplicationSetti
     X(void, goToMark, (QWidget *, const void *mark), "_ZN11ReadingView12goToBookmarkERK8Bookmark") \
     X(void, showFound, (QWidget *, const void *mark), "_ZN11ReadingView21highlightSearchResultERK8Bookmark") \
     X(void, hideFound, (QWidget *), "_ZN11ReadingView30unhighlightSearchResultsSignalEv") \
+    /* what is chosen on it */ \
+    X(QString, chosenMark, (const QObject *menu), "_ZNK23SelectionMenuController15currentBookmarkEv") \
+    X(void, markChosen, (QObject *, bool), "_ZN19SelectionController13saveHighlightEb") \
+    X(void, choiceOver, (QObject *), "_ZN19SelectionController14clearSelectionEv") \
+    X(void, unmarkChosen, (QObject *menu), "_ZN23SelectionMenuController15removeHighlightEv") \
+    X(void, dictionaryNow, (QSharedPointer<QObject> *ret), "_ZN16DictionaryParser14sharedInstanceEv") \
+    X(QString, define, (const QObject *dictionary, const QString &word, bool japanese), "_ZNK16DictionaryParser11htmlForWordERK7QStringb") \
     /* a place in a book */ \
     X(void, markNew, (void *), "_ZN8BookmarkC1Ev") \
     X(void, markGone, (void *), "_ZN8BookmarkD1Ev") \
@@ -106,9 +115,8 @@ typedef Room<128> Prefs;     // ReadingSettings, PowerSettings, ApplicationSetti
     X(QWidget *, families, (const QWidget *), "_ZNK27ReadingMenuFontSettingsView16fontFaceDropDownEv") \
     X(QWidget *, justifyButton, (const QWidget *), "_ZNK27ReadingMenuFontSettingsView23fullJustificationButtonEv") \
     X(QWidget *, raggedButton, (const QWidget *), "_ZNK27ReadingMenuFontSettingsView23leftJustificationButtonEv") \
-    X(QVariant, familyAt, (const QWidget *, int), "_ZNK24MultiSelectTouchDropDown8itemDataEi") \
+    X(void, fontList, (QStringList &), "_ZN14N3FontTypeUtil19commonDropdownSetupER11QStringList") \
     X(QVariant, familyNow, (const QWidget *), "_ZNK24MultiSelectTouchDropDown11currentDataEv") \
-    X(QString, familyName, (const QWidget *), "_ZNK24MultiSelectTouchDropDown11currentTextEv") \
     X(bool, canWeigh, (const QString &family), "_ZN14N3FontTypeUtil14isMonotypeFontERK7QString")
 
 #define NICKEL_FIELD(ret, name, args, symbol) ret (*name) args;     // no arguments at all, not even (): a piece of data
@@ -124,6 +132,8 @@ bool is(const QObject *o, const char *className);      // by its written class, 
 
 bool open(const QString &volumeId);                    // opens a book by Nickel's own way
 QString openBook();                                    // the id of the one being read
+
+QString define(const QString &word);                   // what the open dictionary writes about a word, exactly as it is written
 
 // Nickel's settings: `kind` is N.powerPrefs or N.readingPrefs. Null when this version of Nickel has none.
 class Options {

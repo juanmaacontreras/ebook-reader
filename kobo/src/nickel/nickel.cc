@@ -43,6 +43,11 @@ bool open(const QString &id) {
 }
 QString openBook() { QWidget *r = reading(); return r && N.viewVolume && N.contentId ? N.contentId(N.viewVolume(r)) : QString(); }
 
+QString define(const QString &word) {
+    if (!N.dictionaryNow || !N.define) return QString();
+    QSharedPointer<QObject> d; N.dictionaryNow(&d); return d ? N.define(d.data(), word, false) : QString();
+}
+
 Options::Options(void *kind) : ok(kind && N.device && N.prefsNew && N.prefsGone) {
     if (!ok) return;
     N.prefsNew(prefs.at(), N.device(), false); *(void **)prefs.at() = (char *)kind + 2 * sizeof(void *);     // as the constructors of its kinds do

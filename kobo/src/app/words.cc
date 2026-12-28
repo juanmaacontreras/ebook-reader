@@ -108,6 +108,8 @@ QSharedPointer<Words> Words::readNow(const QString &path, const QStringList &ids
         if (!page.isEmpty()) parse(page, &f);
         t->files << f;
     }
+    int n = 0; foreach (const File &f, t->files) n += f.words;
+    nickel::log("words: %d in %d files, %d in the zip", n, t->files.size(), z.entries.size());
     return t;
 }
 
@@ -159,7 +161,7 @@ QVector<Words::Hit> Words::find(const QString &what, int most) const {
     for (int f = 0; f < files.size() && r.size() < most; f++) {
         QString t = plain(files[f].text); int i = 0;
         while ((i = t.indexOf(words[0], i)) >= 0 && r.size() < most) {
-            int e = i + words[0].size(); bool ok = true;            // the other words follow, whatever the blank between them
+            int e = i + words[0].size(); bool ok = !i || !t[i - 1].isLetterOrNumber();      // where a word begins; the others follow, whatever the blank between them
             for (int w = 1; ok && w < words.size(); w++) { int g = e; while (g < t.size() && t[g].isSpace()) g++; ok = g > e && t.midRef(g, words[w].size()) == words[w]; e = g + words[w].size(); }
             if (ok) { Hit h = { f, i, e - i }; r << h; i = e; } else i++;
         }
@@ -174,5 +176,5 @@ void Words::around(const Hit &h, QString *before, QString *hit, QString *after) 
     if (from > 0 && a - from >= 34) while (from < a && !t[from].isSpace()) from++;
     while (from < a && t[from].isSpace()) from++;
     QString x = t.mid(from, a - from), y = t.mid(b, 90); bool space = !y.isEmpty() && y[0].isSpace(), gap = !x.isEmpty() && x[x.size() - 1].isSpace();
-    *before = x.simplified() + (gap ? " " : ""); *hit = t.mid(a, b - a).simplified(); *after = (space ? " " : "") + y.simplified();
+    *before = x.simplified() + (gap ? " " : ""); *hit = t.mid(a, b - a).simplified() + (space ? " " : ""); *after = y.simplified();
 }

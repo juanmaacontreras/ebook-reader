@@ -3,6 +3,7 @@
 #include <QPainter>
 #include <QTouchEvent>
 #include <cmath>
+#include "../nickel/nickel.h"
 
 using namespace ui;
 
@@ -66,7 +67,9 @@ void Panel::redraw(bool flash) {
     image = im; top = area.top() / SCALE;
     if (moved) { setGeometry(area); QWidget::show(); raise(); }
     if (r.isEmpty() && !flash) return;
-    if (flash) { setAttribute(Qt::WA_KoboEpdUpdateModeFull); setAttribute(Qt::WA_KoboEpdWfModeGC16); update(); } else update(r);
+    if (!flash) { update(r); return; }
+    setAttribute(Qt::WA_KoboEpdUpdateModeFull); setAttribute(Qt::WA_KoboEpdWfModeGC16); repaint();
+    setAttribute(Qt::WA_KoboEpdUpdateModeFull, false); setAttribute(Qt::WA_KoboEpdWfModeGC16, false);
 }
 
 void Panel::paintEvent(QPaintEvent *e) {
@@ -87,6 +90,7 @@ const Spot *Panel::find(const QPointF &at, Spot::Kind kind) const {
 static qreal along(const Spot &s, const QPointF &at) { return qBound<qreal>(0, (at.x() - s.from) / s.length, 1); }
 
 void Panel::begin(const QPointF &at) {
+    nickel::log("touch %.0f,%.0f", at.x(), at.y());
     down = true; used = dragging = false; from = at;
     if (const Spot *s = find(at, Spot::Drag)) { held = *s; dragging = true; last.start(); Slide f = held.slide; f(along(held, at), false); return; }
     if (find(at, Spot::Hold)) { if (timer) killTimer(timer); timer = startTimer(HOLD); }
@@ -104,7 +108,7 @@ void Panel::end(const QPointF &at) {
     QPointF d = at - from;
     if (qAbs(d.x()) > 60 && qAbs(d.x()) > 2 * qAbs(d.y())) { Act f = d.x() > 0 ? before : after; if (f) f(); return; }
     if (d.y() > 60 && sheet && outside) { Act f = outside; f(); return; }        // a sheet swept down
-    const Spot *a = find(from, Spot::Tap), *b = find(at, Spot::Tap);
+    const Spot *a = find(from, Spot::Tap), *b = find(at, Spot::Tap); nickel::log("up %.0f,%.0f %s", at.x(), at.y(), a && a == b ? "on something" : "on nothing");
     if (a && a == b) { Act f = a->act; f(); }
     else if (!a && !b && sheet && screen && outside && from.y() < lid) { Act f = outside; f(); }
 }

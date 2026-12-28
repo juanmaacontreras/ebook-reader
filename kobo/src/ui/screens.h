@@ -66,8 +66,9 @@ qreal ask(Canvas &c, const Ask &a);
 // --- 10: a word ---
 struct Word {
     QString word, kind; QStringList senses; QString missing; bool kept; int part;       // part: which stretch of a long definition
+    qreal room;                                // under the word on the page, so as not to cover it; 0: no matter
     Act search, keep; std::function<void(int)> go;
-    Word() : kept(false), part(0) {}
+    Word() : kept(false), part(0), room(0) {}
 };
 qreal word(Canvas &c, const Word &w);
 

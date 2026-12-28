@@ -21,11 +21,20 @@ static int init() {
 }
 
 #define HOOK(ret, name, args) static ret (*real_##name) args; extern "C" __attribute__((visibility("default"))) ret atril_##name args
-HOOK(void, openReadingMenu, (QWidget *view)) { if (App::it) App::it->barAsked(); else real_openReadingMenu(view); }
+// The middle of the page was touched, or a finger went up from the bottom (`how`, a text by its length and its letters).
+HOOK(void, openFooterMenu, (QWidget *view, int length, const char *how)) { if (App::it) App::it->barAsked(); else real_openFooterMenu(view, length, how); }
+// The page's corner folds no more: it is one more place to turn the page.
+HOOK(bool, handleDogEarTap, (QWidget *view, const void *at)) { return App::it ? false : real_handleDogEarTap(view, at); }
+// A word or a phrase was chosen: Kobo's dictionary says what it means, and we show it.
+HOOK(void, inlineDefinitionResults, (QObject *view, const QString &word, const QString &html, const void *dictionary)) { if (App::it) App::it->defined(word, html); real_inlineDefinitionResults(view, word, html, dictionary); }
+HOOK(void, showSelectionMenu, (QObject *selection)) { if (App::it) App::it->chosen(selection); else real_showSelectionMenu(selection); }
 
 #define TAKE(name, symbol) { symbol, "atril_" #name, "libnickel.so.1.0.0", (void **)&real_##name, #name, true }
 static struct nh_hook hooks[] = {
-    TAKE(openReadingMenu, "_ZN11ReadingView15openReadingMenuEv"),
+    TAKE(openFooterMenu, "_ZN11ReadingView14openFooterMenuE13QLatin1String"),
+    TAKE(handleDogEarTap, "_ZN11ReadingView15handleDogEarTapERK6QPoint"),
+    TAKE(inlineDefinitionResults, "_ZN20InlineDictionaryView23inlineDefinitionResultsERK7QStringS2_RK10Dictionary"),
+    TAKE(showSelectionMenu, "_ZN19SelectionController17showSelectionMenuEv"),
     { 0, 0, 0, 0, 0, false }
 };
 static struct nh_dlsym symbols[] = { { 0, 0, 0, false } };
