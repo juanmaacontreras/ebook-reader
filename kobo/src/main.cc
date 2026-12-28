@@ -17,7 +17,7 @@ public:
 
 static int init() {
     if (!nickel::lookUp()) { nh_log("this version of Kobo's program isn't known: its own interface stays"); return 0; }
-    qApp->installEventFilter(new Waiter); return 0;
+    nickel::noteDeaths("/mnt/onboard/.adds/atril/crash"); qApp->installEventFilter(new Waiter); return 0;
 }
 
 #define HOOK(ret, name, args) static ret (*real_##name) args; extern "C" __attribute__((visibility("default"))) ret atril_##name args
@@ -28,6 +28,14 @@ HOOK(bool, handleDogEarTap, (QWidget *view, const void *at)) { return App::it ? 
 // A word or a phrase was chosen: Kobo's dictionary says what it means, and we show it.
 HOOK(void, inlineDefinitionResults, (QObject *view, const QString &word, const QString &html, const void *dictionary)) { if (App::it) App::it->defined(word, html); real_inlineDefinitionResults(view, word, html, dictionary); }
 HOOK(void, showSelectionMenu, (QObject *selection)) { if (App::it) App::it->chosen(selection); else real_showSelectionMenu(selection); }
+// What touching the page finds: a note, a link, a picture, the end.
+HOOK(void, followLink, (QWidget *view, const void *mark)) { if (!App::it || App::it->linkTouched(mark)) real_followLink(view, mark); }
+HOOK(void, showFootnoteDialog, (QWidget *view, const void *mark)) { if (App::it) atril_followLink(view, mark); else real_showFootnoteDialog(view, mark); }
+HOOK(void, startSelection, (QObject *selection, const void *gesture)) { if (!App::it || !nickel::N.fingerAt || !App::it->pictureHeld(nickel::N.fingerAt(gesture))) real_startSelection(selection, gesture); }
+HOOK(void, zoomImageAtPoint, (QObject *reader, const QPoint &at)) { if (!App::it || !App::it->pictureHeld(at)) real_zoomImageAtPoint(reader, at); }
+HOOK(void, showEndOfBookView, (QWidget *view)) { if (App::it) App::it->ended(); else real_showEndOfBookView(view); }
+// Two fingers on the page don't change the letters: "Letra" does.
+HOOK(void, processPinch, (QWidget *view, void *gesture)) { if (!App::it) real_processPinch(view, gesture); }
 
 #define TAKE(name, symbol) { symbol, "atril_" #name, "libnickel.so.1.0.0", (void **)&real_##name, #name, true }
 static struct nh_hook hooks[] = {
@@ -35,6 +43,12 @@ static struct nh_hook hooks[] = {
     TAKE(handleDogEarTap, "_ZN11ReadingView15handleDogEarTapERK6QPoint"),
     TAKE(inlineDefinitionResults, "_ZN20InlineDictionaryView23inlineDefinitionResultsERK7QStringS2_RK10Dictionary"),
     TAKE(showSelectionMenu, "_ZN19SelectionController17showSelectionMenuEv"),
+    TAKE(showFootnoteDialog, "_ZN11ReadingView18showFootnoteDialogERK8Bookmark"),
+    TAKE(followLink, "_ZN11ReadingView10followLinkERK8Bookmark"),
+    TAKE(startSelection, "_ZN19SelectionController14startSelectionEP10TapGesture"),
+    TAKE(zoomImageAtPoint, "_ZN15KepubBookReader16zoomImageAtPointERK6QPoint"),
+    TAKE(showEndOfBookView, "_ZN11ReadingView17showEndOfBookViewEv"),
+    TAKE(processPinch, "_ZN11ReadingView12processPinchEP12PinchGesture"),
     { 0, 0, 0, 0, 0, false }
 };
 static struct nh_dlsym symbols[] = { { 0, 0, 0, false } };

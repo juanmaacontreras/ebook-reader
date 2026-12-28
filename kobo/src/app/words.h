@@ -22,10 +22,15 @@ public:
     static QSharedPointer<Words> readNow(const QString &path, const QStringList &ids);
     static QString fileOf(const QString &book);            // where Kobo keeps it
 
+    // What a link of the page `from` leads to, when it is a note (its number and its text); without text it leads elsewhere in the book.
+    struct Note { QString mark, text; };
+    static Note note(const QString &path, const QString &from, const QString &to);
+
     Point point(int file, int at) const;                   // the sentence and the letter in it
     int at(int file, int n, int m, int offset) const;      // the way back; -1 when there is no such sentence
     int fileWith(const QString &id) const;
     int wordsBefore(int file, int at) const;               // in that file
+    int atWord(int file, int word) const;                  // where that one begins
 
     struct Hit { int file, at, length; };
     QVector<Hit> find(const QString &what, int most = 5000) const;     // whatever its capitals and accents (ñ is another letter)

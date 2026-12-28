@@ -21,12 +21,14 @@ void later(QObject *owner, int ms, const Act &act) {
     QObject::connect(t, &QTimer::timeout, [t, act]() { t->deleteLater(); act(); }); t->start(ms);
 }
 
-App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new Panel(window)), top(new Panel(window)), book(0), backTo(0), turns(0), letters(0), hit(0), hitFrom(0), resultsPage(1), allBook(false), lamp(0), ours(false), barOpen(false), taking(false), stale(false), swallow(false), minute(0) {
+App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new Panel(window)), top(new Panel(window)), book(0), turns(0), letters(0), hit(0), resultsPage(1), allBook(false), zoom(1), asked(false), lamp(0), ours(false), barOpen(false), following(false), refreshing(false), taking(false), stale(false), swallow(false), minute(0) {
     it = this; if (!loadFonts()) nickel::log("the letters didn't load");
     Panel::page = [this]() { return pageImage(); };
     home.cover = library::cover; home.go = [this](int p) { home.page = p; drawShelf(); };
     home.open = [this](const Book &b) { open(b); }; home.hold = [this](const Book &b) { bookOptions(b); };
     if (N.lightNew && N.light && N.minLight && N.maxLight && N.setLight) { lamp = ::operator new(256); memset(lamp, 0, 256); N.lightNew(lamp, this); }
+    static const char *const NEWS[] = { "volumeChanged(Volume)", "volumeRemoved(Volume)", "volumeAddedOrRemoved()", "volumeDownloadStatusChanged()" };
+    if (N.volumes) for (int i = 0; i < 4; i++) nickel::listen(N.volumes(), NEWS[i], [this](void **) { libraryChanged(); });
     qApp->installEventFilter(this); attach();
 }
 
@@ -74,6 +76,7 @@ void App::showShelf(bool flash) {
 }
 
 void App::drawShelf(bool flash) {
+    base->outside = Act();
     // The card is the last book opened that isn't finished; the shelf, all the rest.
     QVector<Book> rest = books; home.card = 0;
     if (!rest.isEmpty() && rest[0].state == Reading) { card = rest[0]; rest.remove(0); home.card = &card; }
@@ -97,7 +100,21 @@ void App::bookOptions(const Book &b) {
     base->show([this](Canvas &c) { ui::home(c, home); }, [this, away](Canvas &c) { return bookSheet(c, held, home.cover, [this](int s) { setState(held, s); }, away); });
 }
 
-void App::setState(const Book &b, int state) { (void)b; (void)state; drawShelf(); }
+void App::setState(const Book &b, int state) {
+    QString id = b.id; Act away = [this]() { drawShelf(); }, set = [this, id, state]() { nickel::setState(id, state); books = library::books(); drawShelf(); };
+    if (state == b.state) { away(); return; }
+    if (state != ToRead || b.read <= 0) { set(); return; }
+    base->outside = away;                                  // its place goes back to the beginning everywhere: it asks first
+    base->show([this](Canvas &c) { ui::home(c, home); }, [away, set](Canvas &c) {
+        Ask a; a.question = say::startOver(); a.text = say::startOverText(); a.no = say::cancel(); a.yes = say::startOverYes(); a.onNo = away; a.onYes = set; return ask(c, a);
+    });
+}
+
+// Something changed in Kobo's library: a new book, one that finished downloading, a state set in Atril.
+void App::libraryChanged() {
+    if (refreshing) return;
+    refreshing = true; later(this, 400, [this]() { refreshing = false; if (!ours) return; library::forgetCovers(); books = library::books(); if (!base->outside) drawShelf(); });
+}
 
 // --- the light ---------------------------------------------------------------------------------------------------------------
 

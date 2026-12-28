@@ -81,7 +81,7 @@ struct Strip {
 const qreal STRIP = 82;                        // its height
 qreal strip(Canvas &c, const Strip &s);
 
-qreal footnote(Canvas &c, const QString &mark, const QString &text);                                            // 13
+qreal footnote(Canvas &c, const QString &mark, const QString &text, int part = 0, const std::function<void(int)> &go = std::function<void(int)>());     // `part`: which stretch of a long one
 void figure(Canvas &c, const QImage &image, const QString &caption, const Act &close);                           // 15
 QRectF figureRoom();
 

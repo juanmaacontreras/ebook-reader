@@ -1,7 +1,10 @@
 // What we ask of Nickel, Kobo's own program. Its functions are looked up by name when it starts: one that a new version no
 // longer has comes out null, and what needed it stays off instead of breaking the rest.
 #pragma once
+#include <QImage>
 #include <QObject>
+#include <QPixmap>
+#include <QPoint>
 #include <QSharedPointer>
 #include <QString>
 #include <QStringList>
@@ -35,6 +38,9 @@ typedef Room<128> Prefs;     // ReadingSettings, PowerSettings, ApplicationSetti
     X(QString, contentId, (const void *), "_ZNK7Content5getIdEv") \
     X(void, readAction, (void *self, QObject *parent, const void *volume), "_ZN19ReadBookActionProxyC1EP7QObjectRK6Volume") \
     X(void, readActionGo, (void *), "_ZN19ReadBookActionProxy10onSelectedEv") \
+    X(void, finishBook, (QObject *volumes, void *volume, const void *device), "_ZN13VolumeManager14markAsFinishedER6VolumeRK6Device") \
+    X(void, unreadBook, (QObject *volumes, void *volume, const void *device), "_ZN13VolumeManager12markAsUnreadER6VolumeRK6Device") \
+    X(void, setBookState, (QObject *volumes, const QString &id, int state, const void *device), "_ZN13VolumeManager19updateReadingStatusERK7QString13ReadingStatusRK6Device") \
     X(void, closeBook, (), "_ZN17ReadingController16closeReadingViewEv") \
     /* the page */ \
     X(const void *, viewVolume, (const QWidget *), "_ZNK11ReadingView9getVolumeEv") \
@@ -44,6 +50,8 @@ typedef Room<128> Prefs;     // ReadingSettings, PowerSettings, ApplicationSetti
     X(int, chapterPages, (QWidget *), "_ZN11ReadingView17chapterTotalPagesEv") \
     X(QString, chapterTitle, (QWidget *), "_ZN11ReadingView15getChapterTitleEv") \
     X(void, goToPage, (QWidget *, int), "_ZN11ReadingView16goToFullBookPageEi") \
+    X(int, pagesOf, (QWidget *, int words), "_ZN11ReadingView14pagesFromWordsEi") \
+    X(void, goToChapterPage, (QWidget *, int from1), "_ZN11ReadingView8goToPageEi") \
     X(void, goToChapter, (QWidget *, int), "_ZN11ReadingView11goToChapterEi") \
     X(int, tocIndex, (QWidget *), "_ZN11ReadingView8tocIndexEv") \
     X(int, fileIndex, (QWidget *), "_ZN11ReadingView12chapterIndexEv") \
@@ -60,12 +68,24 @@ typedef Room<128> Prefs;     // ReadingSettings, PowerSettings, ApplicationSetti
     X(void, unmarkChosen, (QObject *menu), "_ZN23SelectionMenuController15removeHighlightEv") \
     X(void, dictionaryNow, (QSharedPointer<QObject> *ret), "_ZN16DictionaryParser14sharedInstanceEv") \
     X(QString, define, (const QObject *dictionary, const QString &word, bool japanese), "_ZNK16DictionaryParser11htmlForWordERK7QStringb") \
+    /* a picture on it */ \
+    X(QPoint, fingerAt, (const void *gesture), "_ZNK10TapGesture8positionEv") \
+    X(void, hit, (void *ret, const QObject *reader, const QPoint &at), "_ZNK10WebkitView13hitTestGlobalERK6QPoint") \
+    X(void, hitGone, (void *), "_ZN17QWebHitTestResultD1Ev") \
+    X(QPixmap, hitPicture, (const void *), "_ZNK17QWebHitTestResult6pixmapEv") \
+    X(void, hitElement, (void *ret, const void *), "_ZNK17QWebHitTestResult7elementEv") \
+    X(void, elementGone, (void *), "_ZN11QWebElementD1Ev") \
+    X(void, elementParent, (void *ret, const void *), "_ZNK11QWebElement6parentEv") \
+    X(void, elementFind, (void *ret, const void *, const QString &selector), "_ZNK11QWebElement9findFirstERK7QString") \
+    X(QString, elementTag, (const void *), "_ZNK11QWebElement7tagNameEv") \
+    X(QString, elementText, (const void *), "_ZNK11QWebElement11toPlainTextEv") \
     /* a place in a book */ \
     X(void, markNew, (void *), "_ZN8BookmarkC1Ev") \
     X(void, markGone, (void *), "_ZN8BookmarkD1Ev") \
-    X(QString, markFile, (const void *), "_ZNK8Bookmark12getContentIdEv") \
-    X(QString, markPath, (const void *), "_ZNK8Bookmark21getStartContainerPathEv") \
+    X(const QString &, markFile, (const void *), "_ZNK8Bookmark12getContentIdEv") \
+    X(const QString &, markPath, (const void *), "_ZNK8Bookmark21getStartContainerPathEv") \
     X(int, markOffset, (const void *), "_ZNK8Bookmark14getStartOffsetEv") \
+    X(void, nameMark, (void *, const QVariant &id), "_ZN8Bookmark5setIdERK8QVariant") \
     X(void, setMarkBook, (void *, const QVariant &), "_ZN8Bookmark11setVolumeIdERK8QVariant") \
     X(void, setMarkFile, (void *, const QVariant &), "_ZN8Bookmark12setContentIdERK8QVariant") \
     X(void, setMarkStart, (void *, const QVariant &), "_ZN8Bookmark21setStartContainerPathERK8QVariant") \
@@ -132,6 +152,8 @@ bool is(const QObject *o, const char *className);      // by its written class, 
 
 bool open(const QString &volumeId);                    // opens a book by Nickel's own way
 QString openBook();                                    // the id of the one being read
+void setState(const QString &volumeId, int state);     // 0 to read (from its beginning), 1 being read, 2 finished; Kobo tells the server
+bool picture(const QPoint &at, QImage *image, QString *caption);    // the one under a finger on the page
 
 QString define(const QString &word);                   // what the open dictionary writes about a word, exactly as it is written
 
@@ -162,5 +184,6 @@ typedef std::function<void(void **args)> Heard;
 bool listen(QObject *from, const char *signal, const Heard &act);
 
 void log(const char *format, ...) __attribute__((format(printf, 1, 2)));
+void noteDeaths(const char *file);                    // crash.cc
 
 }

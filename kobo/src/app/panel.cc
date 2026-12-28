@@ -13,14 +13,14 @@ static const qreal SCALE = 2;
 static const int HOLD = 500;                   // ms
 static const qreal NEAR = 10;                  // units: a finger that misses by this still counts
 
-Panel::Panel(QWidget *window) : QWidget(window), height(0), top(0), lid(0), down(false), used(false), dragging(false), timer(0) {
+Panel::Panel(QWidget *window) : QWidget(window), height(0), top(0), lid(0), down(false), used(false), dragging(false), pulling(false), apart(0), timer(0) {
     setAttribute(Qt::WA_OpaquePaintEvent); setAttribute(Qt::WA_NoSystemBackground); setAttribute(Qt::WA_AcceptTouchEvents);
     setFocusPolicy(Qt::NoFocus); hide();
 }
 
 void Panel::show(const Screen &s, const Sheet &over) { screen = s; sheet = over; height = 0; redraw(); }
 void Panel::showTop(const Screen &s, qreal h) { screen = s; sheet = Sheet(); height = h; redraw(); }
-void Panel::putAway() { screen = Screen(); sheet = Sheet(); outside = Act(); spots.clear(); image = QImage(); down = false; hide(); }
+void Panel::putAway() { screen = Screen(); sheet = Sheet(); outside = Act(); stretch = 0; spots.clear(); image = QImage(); down = false; hide(); }
 
 // What changed between two images of the same size: bands of rows, each as wide as its change.
 static QRegion changed(const QImage &a, const QImage &b) {
@@ -90,7 +90,6 @@ const Spot *Panel::find(const QPointF &at, Spot::Kind kind) const {
 static qreal along(const Spot &s, const QPointF &at) { return qBound<qreal>(0, (at.x() - s.from) / s.length, 1); }
 
 void Panel::begin(const QPointF &at) {
-    nickel::log("touch %.0f,%.0f", at.x(), at.y());
     down = true; used = dragging = false; from = at;
     if (const Spot *s = find(at, Spot::Drag)) { held = *s; dragging = true; last.start(); Slide f = held.slide; f(along(held, at), false); return; }
     if (find(at, Spot::Hold)) { if (timer) killTimer(timer); timer = startTimer(HOLD); }
@@ -108,7 +107,7 @@ void Panel::end(const QPointF &at) {
     QPointF d = at - from;
     if (qAbs(d.x()) > 60 && qAbs(d.x()) > 2 * qAbs(d.y())) { Act f = d.x() > 0 ? before : after; if (f) f(); return; }
     if (d.y() > 60 && sheet && outside) { Act f = outside; f(); return; }        // a sheet swept down
-    const Spot *a = find(from, Spot::Tap), *b = find(at, Spot::Tap); nickel::log("up %.0f,%.0f %s", at.x(), at.y(), a && a == b ? "on something" : "on nothing");
+    const Spot *a = find(from, Spot::Tap), *b = find(at, Spot::Tap);
     if (a && a == b) { Act f = a->act; f(); }
     else if (!a && !b && sheet && screen && outside && from.y() < lid) { Act f = outside; f(); }
 }
@@ -124,6 +123,17 @@ bool Panel::event(QEvent *e) {
         QTouchEvent *t = static_cast<QTouchEvent *>(e); e->accept();
         if (t->touchPoints().isEmpty()) return true;
         QPointF at = t->touchPoints().first().pos() / SCALE + QPointF(0, top);
+        if (stretch && e->type() != QEvent::TouchBegin) {
+            bool over = e->type() == QEvent::TouchEnd, two = t->touchPoints().size() > 1; qreal now = two ? QLineF(t->touchPoints()[0].pos(), t->touchPoints()[1].pos()).length() : 0;
+            if (two && !apart && now > 20) { apart = now; pulling = true; from = at; last.start(); }
+            if (!two && !pulling && (at - from).manhattanLength() > 16) { pulling = true; last.start(); }
+            if (pulling) {
+                if (two && now > 0) held.length = now / apart; else if (!apart) held.length = 1;
+                if (over || last.elapsed() > 300) { last.restart(); std::function<void(qreal, QPointF, bool)> f = stretch; f(apart ? held.length : 1, apart ? QPointF() : at - from, over); }
+                if (over) { pulling = down = false; apart = 0; }
+                return true;
+            }
+        }
         if (e->type() == QEvent::TouchBegin) begin(at); else if (e->type() == QEvent::TouchUpdate) move(at); else end(at);
         return true;
     }

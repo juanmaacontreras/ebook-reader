@@ -43,6 +43,31 @@ bool open(const QString &id) {
 }
 QString openBook() { QWidget *r = reading(); return r && N.viewVolume && N.contentId ? N.contentId(N.viewVolume(r)) : QString(); }
 
+void setState(const QString &id, int state) {
+    if (!N.volumes || !N.device) return;
+    if (state == 1) { if (N.setBookState) N.setBookState(N.volumes(), id, state, N.device()); return; }
+    Volume v; QString db; N.volumeById(v.at(), &id, &db); void (*f)(QObject *, void *, const void *) = state == 2 ? N.finishBook : N.unreadBook;
+    if (N.volumeValid(v.at()) && f) f(N.volumes(), v.at(), N.device());
+    if (N.volumeGone) N.volumeGone(v.at());
+}
+
+bool picture(const QPoint &at, QImage *image, QString *caption) {
+    QObject *reader = 0; if (QWidget *r = reading()) foreach (QObject *o, r->findChildren<QObject *>()) if (is(o, "KepubBookReader")) reader = o;
+    if (!reader || !N.hit || !N.hitGone || !N.hitPicture) return false;
+    typedef Room<16> Any; Any hit; N.hit(hit.at(), reader, at); *image = N.hitPicture(hit.at()).toImage();
+    if (!image->isNull() && N.hitElement && N.elementGone && N.elementParent && N.elementFind && N.elementTag && N.elementText) {
+        // Its caption: the one of the figure it is in.
+        Any now; N.hitElement(now.at(), hit.at()); bool found = false;
+        for (int up = 0; up < 4 && !found; up++) {
+            Any over; N.elementParent(over.at(), now.at()); found = !N.elementTag(over.at()).compare("figure", Qt::CaseInsensitive);
+            if (found) { Any c; N.elementFind(c.at(), over.at(), "figcaption"); *caption = N.elementText(c.at()).simplified(); N.elementGone(c.at()); }
+            N.elementGone(now.at()); now = over;
+        }
+        N.elementGone(now.at());
+    }
+    N.hitGone(hit.at()); return !image->isNull();
+}
+
 QString define(const QString &word) {
     if (!N.dictionaryNow || !N.define) return QString();
     QSharedPointer<QObject> d; N.dictionaryNow(&d); return d ? N.define(d.data(), word, false) : QString();
@@ -56,13 +81,13 @@ Options::~Options() { if (ok) N.prefsGone(prefs.at()); }
 
 static QString container(int n, int m) { return QString("span#kobo\\.%1\\.%2").arg(n).arg(m); }
 Place::Place(const QString &book, const QString &file, int n, int m, int offset, int n2, int m2, int offset2) {
-    N.markNew(mark.at()); void *k = mark.at();
+    N.markNew(mark.at()); void *k = mark.at(); N.nameMark(k, QString("atril"));           // without a name it doesn't move within a chapter
     N.setMarkBook(k, book); N.setMarkFile(k, file); N.setMarkStart(k, container(n, m)); N.setMarkStartChild(k, -99); N.setMarkStartAt(k, offset);
     N.setMarkEnd(k, container(n2 ? n2 : n, n2 ? m2 : m)); N.setMarkEndChild(k, -99); N.setMarkEndAt(k, n2 ? offset2 : offset);
 }
 bool here(QString *file, int *n, int *m, int *offset) {
     QWidget *r = reading(); if (!r || !N.here || !N.markPath) return false;
-    Mark k; N.here(k.at(), r); *file = N.markFile(k.at()); QStringList p = N.markPath(k.at()).remove('\\').section("kobo.", 1).split('.'); *offset = N.markOffset(k.at());
+    Mark k; N.here(k.at(), r); *file = N.markFile(k.at()); QStringList p = QString(N.markPath(k.at())).remove('\\').section("kobo.", 1).split('.'); *offset = N.markOffset(k.at());
     if (N.markGone) N.markGone(k.at());
     *n = p.value(0).toInt(); *m = qMax(1, p.value(1).toInt()); return *n > 0;
 }
@@ -90,7 +115,7 @@ bool listen(QObject *from, const char *signal, const Heard &act) {
 void log(const char *format, ...) {
     char s[230]; va_list a; va_start(a, format); vsnprintf(s, sizeof s, format, a); va_end(a); nh_log("%s", s);
     // To look into something: a file with this name, made by hand, collects what the add-on says.
-    static const char *FILE_NAME = "/mnt/onboard/.adds/atril/log.txt";
+    static const char *FILE_NAME = "/mnt/onboard/.adds/atril/log";
     if (access(FILE_NAME, W_OK)) return;
     if (FILE *f = fopen(FILE_NAME, "a")) { time_t t = time(0); char d[24]; strftime(d, sizeof d, "%F %T", localtime(&t)); fprintf(f, "%s %s\n", d, s); fclose(f); }
 }

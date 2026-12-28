@@ -159,6 +159,12 @@ qreal Canvas::text(const QString &text, const Type &t, qreal x, qreal y, qreal w
     return step * s->lines.size();
 }
 
+int Canvas::fitting(const QString &text, const Type &t, qreal w, int lines) {
+    if (laid(text, t, w, 2).lines.size() <= lines) return text.size();
+    int a = 0, b = text.size(); while (a < b) { int m = (a + b + 1) / 2; if (laid(text.left(m), t, w, 2).lines.size() <= lines) a = m; else b = m - 1; }
+    int word = text.lastIndexOf(' ', a); return word > 0 ? word : qMax(1, a);
+}
+
 // --- shapes --------------------------------------------------------------------------------------------------------
 
 Canvas::Canvas(QImage *image, const Look &look, qreal scale, QPointF corner) : look(look), scale(scale), corner(corner), painter(0) {

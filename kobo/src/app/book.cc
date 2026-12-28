@@ -10,7 +10,7 @@ using nickel::N;
 static const int KEEP_WAY_BACK = 12;                       // page turns after which a jump is where one reads
 
 void App::enterBook(QWidget *view) {
-    book = view; bookId = nickel::openBook(); backTo = turns = 0; text.clear(); hits.clear(); readContents();
+    book = view; bookId = nickel::openBook(); way = Way(); turns = 0; asked = false; text.clear(); hits.clear(); readContents();
     Act show = [this, view]() { if (book != view || !ours) return; ours = false; base->putAway(); };
     nickel::listen(view, "readerDoneLoading()", [this, show](void **) { later(this, 0, show); });
     nickel::listen(view, "pageChanged(int)", [this](void **) { later(this, 0, [this]() { turned(); }); });
@@ -22,7 +22,7 @@ void App::leaveBook() { closeOver(); if (!ours) base->putAway(); book = 0; bookI
 void App::turned() {
     if (!book) return;
     page = QImage();
-    if (backTo && ++turns > KEEP_WAY_BACK) backTo = 0;
+    if (way.page && ++turns > KEEP_WAY_BACK) way = Way();
     if (barOpen) drawBar();
 }
 
@@ -45,7 +45,7 @@ int App::chapterOf(int file, int at) const {
     return best;
 }
 
-void App::barAsked() { nickel::log("bar asked"); if (over->isVisible()) closeOver(); else if (book) showBar(); }
+void App::barAsked() { if (following) return; if (over->isVisible()) closeOver(); else if (book) showBar(); }
 
 void App::showBar() {
     barOpen = true; bar.back = []() { N.closeBook(); };
@@ -55,22 +55,21 @@ void App::showBar() {
         int all = N.pages(book), p = 1 + qRound(at * (all - 1)), now = N.page(book); bar.at = at; bar.left = say::page(p); bar.right = "de " + say::number(all);
         if (contents.total > 0) { int w = at * contents.total, c = -1; for (int i = 0; i < contents.entries.size(); i++) if (contents.entries[i].before >= 0 && contents.entries[i].before <= w) c = i; if (c >= 0) bar.chapter = contents.entries[c].title; }
         if (!done) { over->redraw(); return; }
-        if (p != now) { if (!backTo) backTo = now; turns = 0; N.goToPage(book, p); } else drawBar();
+        if (p != now) { remember(); goToPage(p); } else drawBar();
     };
-    bar.returnTo = [this]() { int p = backTo; backTo = 0; if (book && p) N.goToPage(book, p); };
+    bar.returnTo = [this]() { goBack(); };
     bar.brightness = [this](qreal at, bool done) { bar.light = at; setLight(at, done); over->redraw(); };
     drawBar();
 }
 
 void App::fillBar() {
     int p = N.page(book), all = N.pages(book), file = N.fileIndex(book), c = N.tocIndex(book);
-    nickel::log("page %d of %d, file %d, chapter %d (%d of %d), %d words", p, all, file, c, N.chapterPage(book), N.chapterPages(book), contents.total);
-    bar.status = status(); bar.at = all > 1 ? qBound(0., qreal(p - 1) / (all - 1), 1.) : 0; bar.backTo = backTo; bar.light = light();
+    bar.status = status(); bar.at = all > 1 ? qBound(0., qreal(p - 1) / (all - 1), 1.) : 0; bar.backTo = way.page; bar.light = light();
     if (c < 0 || c >= contents.entries.size()) c = chapterOf(file, 0);
     bar.chapter = c >= 0 && c < contents.entries.size() ? contents.entries[c].title : N.chapterTitle(book);
     bar.left = say::page(p); bar.right = "de " + say::number(all);
     if (contents.total <= 0) readContents();                              // Nickel counts the words the first time a book is opened
-    if (backTo || contents.total <= 0) return;
+    if (way.page || contents.total <= 0) return;
     int read = qreal(p - 1) / qMax(1, all) * contents.total;                 // Nickel's pages all have the same words
     int end = contents.total; for (int i = c + 1; c >= 0 && i < contents.entries.size(); i++) if (contents.entries[i].before > read) { end = contents.entries[i].before; break; }
     bar.left = say::leftInChapter(minutes(end - read)); bar.right = say::leftInBook(minutes(contents.total - read));
@@ -83,7 +82,26 @@ void App::drawBar() {
     over->show(Panel::Screen(), [this](Canvas &c) { return barBottom(c, bar); });
 }
 
-void App::jumped(int from) { if (!backTo) backTo = from; turns = 0; barOpen = true; }
+
+// --- jumps -------------------------------------------------------------------------------------------------------------------
+
+App::Way App::here() const { Way w; QString file; w.page = N.page(book); w.file = N.fileIndex(book); if (!nickel::here(&file, &w.n, &w.m, &w.offset)) w.n = 0; return w; }
+void App::go(const Way &w) {
+    if (!book || !w.page) return;
+    if (w.n && w.file < contents.files.size()) { nickel::Place p(bookId, contents.files[w.file], w.n, w.m, w.offset); N.goToMark(book, p.at()); } else goToPage(w.page);
+}
+void App::remember() { turns = 0; if (!way.page) way = here(); }
+void App::goBack() { Way w = way; way = Way(); go(w); }
+
+// Kobo gives each file of the book as many pages as its words fill, whatever it really takes. Within the chapter one is in it is
+// enough to turn its pages; to another one, by a sentence of that page: asked for a chapter's first page, Kobo goes to one before it, empty.
+void App::goToPage(int p) {
+    if (contents.total <= 0 || !N.pagesOf) { N.goToPage(book, p); return; }
+    int f = 0, its = 1; for (; f < contents.words.size(); f++) { its = N.pagesOf(book, qMax(0, contents.words[f])); if (p <= its || f == contents.words.size() - 1) break; p -= its; }
+    if (f == N.fileIndex(book)) { int k = N.chapterPages(book); N.goToChapterPage(book, qBound(1, 1 + (p - 1) * k / its, k)); return; }
+    QSharedPointer<Words> t = Words::readNow(Words::fileOf(bookId), QStringList(contents.files[f])); Words::Point there = t->point(0, t->atWord(0, (p - .5) / its * t->files[0].words));
+    Way w; w.page = p; w.file = f; w.n = qMax(1, there.n); w.m = qMax(1, there.m); go(w);
+}
 
 // --- the index ---------------------------------------------------------------------------------------------------------------
 
@@ -117,8 +135,8 @@ void App::showIndex() {
 
 void App::openChapter(int i) {
     if (!book || i < 0 || i >= contents.entries.size()) return;
-    int from = N.page(book); nickel::Place p(bookId, contents.entries[i].place, 1, 1, 0);
-    jumped(from); N.goToMark(book, p.at()); later(this, 300, [this]() { backToPage(); if (barOpen) drawBar(); });
+    nickel::Place p(bookId, contents.entries[i].place, 1, 1, 0);
+    remember(); barOpen = true; N.goToMark(book, p.at()); later(this, 300, [this]() { backToPage(); if (barOpen) drawBar(); });
 }
 
 // --- the letters ---------------------------------------------------------------------------------------------------------------

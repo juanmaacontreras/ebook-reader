@@ -291,11 +291,15 @@ qreal strip(Canvas &c, const Strip &s) {
     return top;
 }
 
-qreal footnote(Canvas &c, const QString &mark, const QString &text) {
-    Type n(600, 20, 0, 1.42); qreal x = mark.isEmpty() ? 28 : 28 + Canvas::width(mark, n) + 16;
-    qreal tall = Canvas::measure(c.look, [&](Canvas &m) { return m.text(text, SENSE, 0, 0, 508 - x, Text, Left, false, 14); }), top = HEIGHT + 2 - (26 + tall + 32);
+qreal footnote(Canvas &c, const QString &mark, const QString &all, int part, const std::function<void(int)> &go) {
+    const int MOST = 16; Type n(600, 20, 0, 1.42); qreal x = mark.isEmpty() ? 28 : 28 + Canvas::width(mark, n) + 16;
+    int from = 0, length = Canvas::fitting(all, SENSE, 508 - x, MOST); for (int i = 0; i < part && from + length < all.size(); i++) { from += length; length = Canvas::fitting(all.mid(from).trimmed(), SENSE, 508 - x, MOST); }
+    QString text = all.mid(from, length + 1).trimmed(); bool before = from > 0, after = from + length + 1 < all.size();
+    qreal tall = Canvas::measure(c.look, [&](Canvas &m) { return m.text(text, SENSE, 0, 0, 508 - x, Text); }) + (before || after ? 34 : 0), top = HEIGHT + 2 - (26 + tall + 32);
     sheet(c, top); if (!mark.isEmpty()) c.line(mark, n, 28, top + 26, 100, n.line * n.size, Muted);
-    c.text(text, SENSE, x, top + 26, 508 - x, Text, Left, false, 14);
+    c.text(text, SENSE, x, top + 26, 508 - x, Text);
+    if (before) iconButton(c, "back", 410, HEIGHT - 64, [go, part]() { go(part - 1); }, Muted, 24);
+    if (after) iconButton(c, "forward", 466, HEIGHT - 64, [go, part]() { go(part + 1); }, Muted, 24);
     return top;
 }
 

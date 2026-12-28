@@ -1,7 +1,9 @@
 #include "words.h"
 #include <QFile>
 #include <QHash>
+#include <QRegularExpression>
 #include <QThread>
+#include <QUrl>
 #include <QtEndian>
 #include <zlib.h>
 #include "../nickel/nickel.h"
@@ -91,6 +93,62 @@ void parse(const QByteArray &page, Words::File *f) {
     bool in = false; foreach (const QChar &c, f->text) { bool s = c.isSpace(); if (!s && !in) f->words++; in = !s; }
 }
 
+// "…epub!OEBPS!c1.xhtml", or "…epub!!OEBPS/c1.xhtml" in a link: OEBPS/c1.xhtml
+QString insideOf(const QString &id) { QString s = id.section('!', 1).replace('!', '/').section('#', 0, 0); while (s.startsWith('/')) s.remove(0, 1); return s; }
+QByteArray pageOf(const Zip &z, const QString &id) {
+    QString inside = insideOf(id); QByteArray page = z.read(inside.toUtf8());
+    return page.isEmpty() ? z.read(QByteArray::fromPercentEncoding(inside.toUtf8())) : page;
+}
+
+// --- a note ------------------------------------------------------------------------------------------------------------------
+
+QString bare(const QByteArray &from) {                     // without its tags
+    QString r; const char *p = from.constData(), *end = p + from.size();
+    while (p < end) {
+        const char *to = (const char *)memchr(p, *p == '<' ? '>' : '<', end - p); if (!to) to = end;
+        if (*p == '<') { static const QRegularExpression WITHIN("^</?(a|span|b|i|em|strong|sup|sub|small|u|font|code)\\b"); if (!WITHIN.match(QString::fromLatin1(p, qMin<int>(12, to - p))).hasMatch()) r += ' '; p = to < end ? to + 1 : end; }
+        else { decode(p, to, &r); p = to; }
+    }
+    return r.simplified();
+}
+
+QByteArray value(const QByteArray &tag, const char *name) {
+    for (int i = 0; (i = tag.indexOf(name, i)) >= 0; i++) {
+        int q = i + qstrlen(name); if (i && uchar(tag[i - 1]) > ' ') continue;
+        while (q < tag.size() && (uchar(tag[q]) <= ' ' || tag[q] == '=')) q++;
+        if (q < tag.size() && (tag[q] == '"' || tag[q] == '\'')) { int e = tag.indexOf(tag[q], q + 1); if (e > 0) return tag.mid(q + 1, e - q - 1); }
+    }
+    return QByteArray();
+}
+
+bool block(const QByteArray &name) {
+    for (const char *k : { "p", "li", "div", "aside", "dd", "td", "blockquote", "section" }) if (name == k) return true;
+    return false;
+}
+
+// The element with that id, or the paragraph it is in when it only marks a place. `said`: the book calls it a note; `title`: it is a heading.
+QByteArray elementWith(const QByteArray &page, const QByteArray &id, bool *said, bool *title) {
+    struct Open { QByteArray name; int from; bool note; }; QVector<Open> open; int found = -1;
+    for (int p = page.indexOf("<body"); p >= 0 && (p = page.indexOf('<', p)) >= 0;) {
+        if (page.mid(p, 4) == "<!--") { p = page.indexOf("-->", p); continue; }
+        int to = page.indexOf('>', p); if (to < 0) break;
+        QByteArray tag = page.mid(p + 1, to - p - 1), name; bool close = tag.startsWith('/'), empty = tag.endsWith('/'); int n = close; while (n < tag.size() && (isalnum(uchar(tag[n])) || tag[n] == ':')) n++; name = tag.mid(close, n - close);
+        if (close) {
+            int k = open.size() - 1; while (k >= 0 && open[k].name != name) k--;
+            if (k >= 0) { if (found >= k) { *said = open[found].note; return page.mid(open[found].from, p - open[found].from); } open.resize(k); }
+        } else {
+            QByteArray type = value(tag, "epub:type") + ' ' + value(tag, "role"); Open o = { name, to + 1, name == "aside" || type.contains("note") };
+            bool here = found < 0 && (value(tag, "id") == id || (name == "a" && value(tag, "name") == id)); if (!empty) open << o;
+            if (here) {
+                found = open.size() - 1; while (found >= 0 && !block(open[found].name)) { if (open[found].name.size() == 2 && open[found].name[0] == 'h') *title = true; found--; }
+                if (found < 0) return QByteArray();
+            }
+        }
+        p = to + 1;
+    }
+    return QByteArray();
+}
+
 class Reader : public QThread {
 public:
     QString path; QStringList ids; QSharedPointer<Words> text;
@@ -103,8 +161,7 @@ QString Words::fileOf(const QString &book) { return book.startsWith("file://") ?
 QSharedPointer<Words> Words::readNow(const QString &path, const QStringList &ids) {
     QSharedPointer<Words> t(new Words); Zip z(path);
     foreach (const QString &id, ids) {
-        File f; f.id = id; QString inside = id.section('!', 1).replace('!', '/').section('#', 0, 0);
-        QByteArray page = z.read(inside.toUtf8()); if (page.isEmpty()) page = z.read(QByteArray::fromPercentEncoding(inside.toUtf8()));
+        File f; f.id = id; QByteArray page = pageOf(z, id);
         if (!page.isEmpty()) parse(page, &f);
         t->files << f;
     }
@@ -117,6 +174,26 @@ void Words::read(QObject *owner, const QString &book, const QStringList &ids, co
     Reader *r = new Reader; r->path = fileOf(book); r->ids = ids;
     QObject::connect(r, &QThread::finished, owner, [r, done]() { done(r->text); r->deleteLater(); });
     r->start(QThread::LowPriority);
+}
+
+Words::Note Words::note(const QString &path, const QString &from, const QString &to) {
+    static const QRegularExpression MARK(QString::fromUtf8("^[\\[(]?\\s*(\\d{1,4}|[*†‡§]{1,4}|[a-z])\\s*[\\])]?\\.?$")), BACK(QString::fromUtf8("^[↩↑⤴⬆^]\uFE0E?\\s*|\\s*[↩↑⤴⬆^]\uFE0E?$"));
+    Note r; Zip z(path); QByteArray id = QByteArray::fromPercentEncoding(to.section('#', 1).toUtf8()), page = pageOf(z, from); if (id.isEmpty()) return r;
+    QString file = QUrl::fromPercentEncoding(insideOf(to).toUtf8()); bool same = file == QUrl::fromPercentEncoding(insideOf(from).toUtf8());
+    bool ref = false, said = false, title = false;
+    for (int p = 0; (p = page.indexOf("<a", p)) >= 0;) {
+        int e = page.indexOf('>', p), end = e < 0 ? -1 : page.indexOf("</a", e); if (end < 0) break;
+        QByteArray tag = page.mid(p, e - p), href = QByteArray::fromPercentEncoding(value(tag, "href")); int hash = href.indexOf('#');
+        if (hash >= 0 && href.mid(hash + 1) == id && (hash ? QString::fromUtf8(href.left(hash)).section('/', -1) == file.section('/', -1) : same)) {
+            QRegularExpressionMatch m = MARK.match(bare(page.mid(e + 1, end - e - 1))); if (m.hasMatch()) r.mark = m.captured(1);
+            ref = (value(tag, "epub:type") + value(tag, "role") + value(tag, "class")).contains("noteref"); if (ref || !r.mark.isEmpty()) break;
+        }
+        p = end;
+    }
+    QString text = bare(elementWith(same ? page : pageOf(z, to), id, &said, &title)).remove(BACK);
+    if (!ref && !said && (r.mark.isEmpty() || title || text.size() > 1500)) return Note();
+    if (!r.mark.isEmpty()) text.remove(QRegularExpression("^[\\[(]?" + QRegularExpression::escape(r.mark) + QString::fromUtf8("(?!\\w)[\\])]?\\s*[.:)–—-]?\\s*(?=\\S)")));
+    r.text = text; return r;
 }
 
 // --- places --------------------------------------------------------------------------------------------------------------------
@@ -138,6 +215,12 @@ int Words::wordsBefore(int file, int at) const {
     const QString &t = files[file].text; int n = 0; bool in = false;
     for (int i = 0; i < t.size() && i < at; i++) { bool s = t[i].isSpace(); if (!s && !in) n++; in = !s; }
     return n;
+}
+
+int Words::atWord(int file, int word) const {
+    const QString &t = files[file].text; int n = 0; bool in = false;
+    for (int i = 0; i < t.size(); i++) { bool s = t[i].isSpace(); if (!s && !in && n++ == word) return i; in = !s; }
+    return 0;
 }
 
 // --- searching -------------------------------------------------------------------------------------------------------------------

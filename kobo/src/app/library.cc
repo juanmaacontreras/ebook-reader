@@ -60,7 +60,7 @@ static QString pictureFor(const QString &book) {
 }
 
 // The panel has sixteen greys: spreading the rounding error keeps skies and faces smooth.
-static QImage toPanel(const QImage &from) {
+QImage toPanel(const QImage &from) {
     QImage g = from.convertToFormat(QImage::Format_RGB32); int w = g.width(), h = g.height(); QVector<int> now(w + 2), next(w + 2);
     for (int y = 0; y < h; y++) {
         QRgb *p = (QRgb *)g.scanLine(y); next.fill(0);

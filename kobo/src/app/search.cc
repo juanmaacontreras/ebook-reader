@@ -46,7 +46,7 @@ void App::drawResults() {
     whole([this](Canvas &c) { ui::results(c, results); });
 }
 
-void App::openHit(int i) { hitFrom = N.page(book); hit = i; showHit(); later(this, 300, [this]() { backToPage(); }); }
+void App::openHit(int i) { hitFrom = here(); hit = i; showHit(); later(this, 300, [this]() { backToPage(); }); }
 
 void App::showHit() {
     const Words::Hit &h = hits[hit]; Words::Point a = text->point(h.file, h.at), b = text->point(h.file, h.at + h.length - 1); QString file = text->files[h.file].id;
@@ -61,4 +61,4 @@ void App::showHit() {
 }
 
 // The cross goes back to where one was reading.
-void App::leaveHits() { if (N.hideFound) N.hideFound(book); hits.clear(); everywhere.clear(); closeOver(); N.goToPage(book, hitFrom); }
+void App::leaveHits() { if (N.hideFound) N.hideFound(book); hits.clear(); everywhere.clear(); closeOver(); go(hitFrom); }

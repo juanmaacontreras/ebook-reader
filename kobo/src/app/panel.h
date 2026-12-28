@@ -22,6 +22,7 @@ public:
     static ui::Look look;
     static std::function<QImage()> page;                   // what is under the sheets, the whole of it, in the panel's pixels
     std::function<void()> outside;                         // a sheet over a screen: what touching the rest does
+    std::function<void(qreal times, QPointF by, bool done)> stretch;       // a picture under the fingers: two of them apart or together, or one that drags
 
 protected:
     bool event(QEvent *e);
@@ -35,5 +36,5 @@ private:
     Screen screen; Sheet sheet; qreal height, top;
     qreal lid;                                             // where the sheet over a screen begins
     QImage image; QVector<ui::Spot> spots; ui::Act before, after;
-    bool down, used; QPointF from; ui::Spot held; bool dragging; int timer; QElapsedTimer last;
+    bool down, used; QPointF from; ui::Spot held; bool dragging, pulling; qreal apart; int timer; QElapsedTimer last;
 };

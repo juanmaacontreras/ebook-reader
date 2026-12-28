@@ -63,6 +63,8 @@ public:
     // Text that wraps. Returns its height. `even`: lines of similar length (titles). `most`: lines at most, 0 = all.
     qreal text(const QString &text, const Type &type, qreal x, qreal y, qreal w, Ink ink, Align align = Left, bool even = false, int most = 0);
 
+    static int fitting(const QString &text, const Type &type, qreal w, int lines);         // how many of its letters go in that many lines, up to the end of a word
+
     void tap(qreal x, qreal y, qreal w, qreal h, const Act &act);
     void hold(qreal x, qreal y, qreal w, qreal h, const Act &act);
     void drag(qreal x, qreal y, qreal w, qreal h, qreal from, qreal length, const Slide &slide);
