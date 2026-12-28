@@ -1,0 +1,93 @@
+#include "nickel.h"
+#include <QApplication>
+#include <QMetaMethod>
+#include <cstdarg>
+#include <cstdio>
+#include <ctime>
+#include <dlfcn.h>
+#include <unistd.h>
+#include "../../NickelHook/NickelHook.h"
+
+namespace nickel {
+
+Functions N;
+
+bool lookUp() {
+    #define NICKEL_FIND(ret, name, args, symbol) *(void **)&N.name = dlsym(RTLD_DEFAULT, symbol); if (!N.name) log("missing: %s", symbol);
+    NICKEL(NICKEL_FIND)
+    #undef NICKEL_FIND
+    return N.controller && N.currentView && N.volumeById && N.volumeValid && N.readAction && N.readActionGo && N.closeBook;
+}
+
+bool is(const QObject *o, const char *className) {
+    for (const QMetaObject *m = o ? o->metaObject() : 0; m; m = m->superClass()) if (!strcmp(m->className(), className)) return true;
+    return false;
+}
+
+QWidget *window() {
+    foreach (QWidget *w, QApplication::topLevelWidgets()) if (is(w, "MainWindowView")) return w;
+    return 0;
+}
+QWidget *view() { return window() ? N.currentView(N.controller()) : 0; }
+QWidget *reading() { QWidget *v = view(); return is(v, "ReadingView") ? v : 0; }
+
+bool open(const QString &id) {
+    Volume v; QString db; N.volumeById(v.at(), &id, &db);
+    bool ok = N.volumeValid(v.at());
+    if (ok) {
+        void *action = ::operator new(256);            // Nickel's object: small, and it belongs to its parent
+        memset(action, 0, 256); N.readAction(action, window(), v.at()); N.readActionGo(action);
+    }
+    if (N.volumeGone) N.volumeGone(v.at());
+    return ok;
+}
+QString openBook() { QWidget *r = reading(); return r && N.viewVolume && N.contentId ? N.contentId(N.viewVolume(r)) : QString(); }
+
+Options::Options(void *kind) : ok(kind && N.device && N.prefsNew && N.prefsGone) {
+    if (!ok) return;
+    N.prefsNew(prefs.at(), N.device(), false); *(void **)prefs.at() = (char *)kind + 2 * sizeof(void *);     // as the constructors of its kinds do
+}
+Options::~Options() { if (ok) N.prefsGone(prefs.at()); }
+
+static QString container(int n, int m) { return QString("span#kobo\\.%1\\.%2").arg(n).arg(m); }
+Place::Place(const QString &book, const QString &file, int n, int m, int offset, int n2, int m2, int offset2) {
+    N.markNew(mark.at()); void *k = mark.at();
+    N.setMarkBook(k, book); N.setMarkFile(k, file); N.setMarkStart(k, container(n, m)); N.setMarkStartChild(k, -99); N.setMarkStartAt(k, offset);
+    N.setMarkEnd(k, container(n2 ? n2 : n, n2 ? m2 : m)); N.setMarkEndChild(k, -99); N.setMarkEndAt(k, n2 ? offset2 : offset);
+}
+bool here(QString *file, int *n, int *m, int *offset) {
+    QWidget *r = reading(); if (!r || !N.here || !N.markPath) return false;
+    Mark k; N.here(k.at(), r); *file = N.markFile(k.at()); QStringList p = N.markPath(k.at()).remove('\\').section("kobo.", 1).split('.'); *offset = N.markOffset(k.at());
+    if (N.markGone) N.markGone(k.at());
+    *n = p.value(0).toInt(); *m = qMax(1, p.value(1).toInt()); return *n > 0;
+}
+
+// As QSignalSpy does it: a receiver with one method more than QObject's, connected by number.
+class Listener : public QObject {
+public:
+    Listener(QObject *from, const Heard &act) : QObject(from), act(act) {}
+    int qt_metacall(QMetaObject::Call call, int id, void **args) {
+        id = QObject::qt_metacall(call, id, args);
+        if (id < 0 || call != QMetaObject::InvokeMetaMethod) return id;
+        if (id == 0) { Heard a = act; a(args); }
+        return id - 1;
+    }
+    Heard act;
+};
+bool listen(QObject *from, const char *signal, const Heard &act) {
+    if (!from) return false;
+    int i = from->metaObject()->indexOfSignal(QMetaObject::normalizedSignature(signal));
+    if (i < 0) { log("no signal %s in %s", signal, from->metaObject()->className()); return false; }
+    Listener *l = new Listener(from, act);
+    return QMetaObject::connect(from, i, l, QObject::staticMetaObject.methodCount(), Qt::DirectConnection, 0);
+}
+
+void log(const char *format, ...) {
+    char s[230]; va_list a; va_start(a, format); vsnprintf(s, sizeof s, format, a); va_end(a); nh_log("%s", s);
+    // To look into something: a file with this name, made by hand, collects what the add-on says.
+    static const char *FILE_NAME = "/mnt/onboard/.adds/atril/log.txt";
+    if (access(FILE_NAME, W_OK)) return;
+    if (FILE *f = fopen(FILE_NAME, "a")) { time_t t = time(0); char d[24]; strftime(d, sizeof d, "%F %T", localtime(&t)); fprintf(f, "%s %s\n", d, s); fclose(f); }
+}
+
+}

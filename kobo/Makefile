@@ -14,7 +14,26 @@ LIBS     = $(shell $(CROSS)pkg-config --libs $(QT)) -pthread -ldl -lz
 
 UI      = $(patsubst src/%.cc,$(B)/%.o,$(wildcard src/ui/*.cc)) $(B)/fonts.o
 
-all: $(B)/gallery
+ADDON   = $(patsubst src/%.cc,$(B)/%.o,$(filter-out $(wildcard src/ui/*.cc),$(wildcard src/*/*.cc) src/main.cc)) $(B)/nh.o $(B)/nhplugin.o
+
+all: KoboRoot.tgz
+
+# What the Kobo installs by itself on its next start: one library, in the folder where Nickel looks for plugins.
+KoboRoot.tgz: $(B)/libatril.so
+	rm -rf $(B)/root; mkdir -p $(B)/root/usr/local/Kobo/imageformats
+	$(CROSS)strip -o $(B)/root/usr/local/Kobo/imageformats/libatril.so $<
+	tar czf $@ --owner=root --group=root --mtime=@0 --sort=name -C $(B)/root usr
+
+$(B)/libatril.so: $(ADDON) $(UI)
+	$(CXX) -shared -o $@ $^ -Wl,-soname,libatril.so -Wl,-rpath,/usr/local/Kobo -Wl,--no-undefined $(LIBS)
+
+$(B)/nh.o: NickelHook/nh.c NickelHook/NickelHook.h
+	@mkdir -p $(@D)
+	$(CC) -std=gnu11 $(filter-out -Wall -Wextra,$(FLAGS)) -c $< -o $@
+$(B)/nhplugin.o: NickelHook/nhplugin.h NickelHook/nhplugin.json
+	@mkdir -p $(@D)
+	moc $< -o $(B)/nhplugin.moc
+	$(CXX) -xc++ $(CXXFLAGS) -Wno-unused-parameter -INickelHook -c $(B)/nhplugin.moc -o $@
 
 $(B)/gallery: $(B)/gallery.o $(UI)
 	$(CXX) -o $@ $^ $(LIBS)
@@ -31,6 +50,8 @@ $(B)/fonts.cc: res/atril.qrc $(wildcard res/fonts/*.ttf)
 $(B)/fonts.o: $(B)/fonts.cc
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
+gallery: $(B)/gallery
+
 clean:
-	rm -rf $(B)
-.PHONY: all clean
+	rm -rf $(B) KoboRoot.tgz
+.PHONY: all gallery clean

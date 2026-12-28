@@ -1,0 +1,131 @@
+#include "app.h"
+#include <QApplication>
+#include <QBackingStore>
+#include <QDateTime>
+#include <QDir>
+#include <QEvent>
+#include <QFile>
+#include <QStackedWidget>
+#include <QTimer>
+#include <QTimerEvent>
+#include "../nickel/nickel.h"
+#include "../ui/strings.h"
+
+using namespace ui;
+using nickel::N;
+
+App *App::it = 0;
+
+void later(QObject *owner, int ms, const Act &act) {
+    QTimer *t = new QTimer(owner); t->setSingleShot(true);
+    QObject::connect(t, &QTimer::timeout, [t, act]() { t->deleteLater(); act(); }); t->start(ms);
+}
+
+App::App(QWidget *window) : QObject(window), base(new Panel(window)), over(new Panel(window)), top(new Panel(window)), book(0), backTo(0), turns(0), letters(0), hit(0), hitFrom(0), resultsPage(1), allBook(false), lamp(0), ours(false), barOpen(false), minute(0) {
+    it = this; if (!loadFonts()) nickel::log("the letters didn't load");
+    Panel::page = [this]() { return pageImage(); };
+    home.cover = library::cover; home.go = [this](int p) { home.page = p; drawShelf(); };
+    home.open = [this](const Book &b) { open(b); }; home.hold = [this](const Book &b) { bookOptions(b); };
+    if (N.lightNew && N.light && N.minLight && N.maxLight && N.setLight) { lamp = ::operator new(256); memset(lamp, 0, 256); N.lightNew(lamp, this); }
+    qApp->installEventFilter(this); attach();
+}
+
+void App::attach() {
+    foreach (QStackedWidget *s, parent()->findChildren<QStackedWidget *>()) if (s->parentWidget() && s->parentWidget()->parentWidget() == parent()) {
+        connect(s, &QStackedWidget::currentChanged, this, [this](int) { later(this, 0, [this]() { viewChanged(); }); });
+        viewChanged(); return;
+    }
+    later(this, 200, [this]() { attach(); });
+}
+
+// Nickel paints its window on an image: while nothing of ours is over the page, the page is there, ready to take.
+QImage App::pageImage() {
+    if (!page.isNull() || !book) return page;
+    QWidget *w = book->window(); QPaintDevice *d = w->backingStore() ? w->backingStore()->paintDevice() : 0;
+    if (!over->isVisible() && !top->isVisible() && !base->isVisible() && d && d->devType() == QInternal::Image) page = static_cast<QImage *>(d)->convertToFormat(QImage::Format_RGB32);
+    else { page = QImage(w->size(), QImage::Format_RGB32); page.fill(Panel::look(Paper)); book->render(&page, book->mapTo(w, QPoint())); }
+    return page;
+}
+
+void App::viewChanged() {
+    QWidget *v = nickel::view(), *r = nickel::reading();
+    nickel::log("view: %s", v ? v->metaObject()->className() : "none");
+    if (!v) return;
+    if (r && r != book) enterBook(r);
+    else if (!r) { if (book) leaveBook(); if (!ours) showShelf(true); }
+}
+
+Status App::status() const {
+    Status s; s.time = QTime::currentTime().toString("H:mm");
+    foreach (const QString &n, QDir("/sys/class/power_supply").entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        QFile c("/sys/class/power_supply/" + n + "/capacity"), t("/sys/class/power_supply/" + n + "/status");
+        if (!c.open(QIODevice::ReadOnly)) continue;
+        s.battery = c.readAll().trimmed().toInt(); if (t.open(QIODevice::ReadOnly)) s.charging = t.readAll().trimmed() == "Charging"; break;
+    }
+    return s;
+}
+
+// --- the library -----------------------------------------------------------------------------------------------------------
+
+void App::showShelf(bool flash) {
+    ours = true; books = library::books(); home.card = 0; home.shelf.clear(); home.page = 1;
+    if (!minute) minute = startTimer(1000 * (60 - QTime::currentTime().second()) + 200);
+    drawShelf(flash);
+}
+
+void App::drawShelf(bool flash) {
+    // The card is the last book opened that isn't finished; the shelf, all the rest.
+    QVector<Book> rest = books; home.card = 0;
+    if (!rest.isEmpty() && rest[0].state == Reading) { card = rest[0]; rest.remove(0); home.card = &card; }
+    int first = home.card ? Home::FIRST : Home::NEXT, n = rest.size();
+    home.pages = 1 + qMax(0, n - first + Home::NEXT - 1) / Home::NEXT; home.page = qBound(1, home.page, home.pages);
+    home.shelf = home.page == 1 ? rest.mid(0, first) : rest.mid(first + (home.page - 2) * Home::NEXT, Home::NEXT);
+    home.status = status();
+    base->show([this](Canvas &c) {
+        if (books.isEmpty()) { ui::status(c, home.status, home.settings); message(c, "book", say::emptyTitle(), say::emptyText()); } else ui::home(c, home);
+    });
+    if (flash) base->redraw(true);
+}
+
+void App::open(const Book &b) {
+    if (!nickel::open(b.id)) nickel::log("couldn't open the book");
+}
+
+void App::bookOptions(const Book &b) {
+    held = b; Act away = [this]() { drawShelf(); };
+    base->outside = away;
+    base->show([this](Canvas &c) { ui::home(c, home); }, [this, away](Canvas &c) { return bookSheet(c, held, home.cover, [this](int s) { setState(held, s); }, away); });
+}
+
+void App::setState(const Book &b, int state) { (void)b; (void)state; drawShelf(); }
+
+// --- the light ---------------------------------------------------------------------------------------------------------------
+
+double App::light() const { int a = lamp ? N.minLight(lamp) : 0, b = lamp ? N.maxLight(lamp) : 1; return lamp && b > a ? qBound(0., double(N.light(lamp) - a) / (b - a), 1.) : 0; }
+void App::setLight(qreal at, bool done) {
+    if (!lamp) return;
+    int a = N.minLight(lamp), b = N.maxLight(lamp), v = a + qRound(at * (b - a)); N.setLight(lamp, v, 0);
+    if (done && N.saveLight) { nickel::Options o(N.powerPrefs); if (o.at()) N.saveLight(o.at(), v); }
+}
+
+// --- events ------------------------------------------------------------------------------------------------------------------
+
+bool App::eventFilter(QObject *o, QEvent *e) {
+    // While something of ours is over the page, a finger on the page only puts it away.
+    if (over->isVisible() && !base->isVisible()) switch (e->type()) {
+        case QEvent::TouchBegin: case QEvent::MouseButtonPress: case QEvent::TouchUpdate: case QEvent::TouchEnd: case QEvent::MouseMove: case QEvent::MouseButtonRelease: {
+            QWidget *w = qobject_cast<QWidget *>(o); if (!w || w == over || w == top) break;
+            if (e->type() == QEvent::TouchBegin || e->type() == QEvent::MouseButtonPress) later(this, 0, [this]() { if (over->outside) { Act f = over->outside; f(); } else closeOver(); });
+            e->accept(); return true;
+        }
+        default: break;
+    }
+    return QObject::eventFilter(o, e);
+}
+
+void App::timerEvent(QTimerEvent *e) {
+    if (e->timerId() != minute) return;
+    killTimer(minute); minute = 0; if (!ours && !barOpen) return;       // nobody sees the clock: no more waking up
+    minute = startTimer(1000 * (60 - QTime::currentTime().second()) + 200);
+    if (ours) { home.status = status(); base->redraw(); } else { bar.status = status(); top->redraw(); }
+}

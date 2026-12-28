@@ -102,6 +102,8 @@ void header(Canvas &c, const QString &title, const Act &back, const Act &close) 
 
 void pager(Canvas &c, int page, int pages, const std::function<void(int)> &go) {
     if (pages < 2) return;
+    if (page > 1) c.before = [go, page]() { go(page - 1); };
+    if (page < pages) c.after = [go, page]() { go(page + 1); };
     QString s = say::of(page, pages); qreal w = Canvas::width(s, FIGURE), x = mid(0, WIDTH, w);
     c.line(s, FIGURE, x, 662, w + 1, 56, Muted);
     if (page > 1) { c.icon("back", x - 50, 678, 24, Muted); c.tap(x - 106, 656, 106, 68, [go, page]() { go(page - 1); }); }

@@ -1,0 +1,156 @@
+// What we ask of Nickel, Kobo's own program. Its functions are looked up by name when it starts: one that a new version no
+// longer has comes out null, and what needed it stays off instead of breaking the rest.
+#pragma once
+#include <QObject>
+#include <QString>
+#include <QVariant>
+#include <QVector>
+#include <QWidget>
+#include <cstring>
+#include <functional>
+
+namespace nickel {
+
+// Room for an object of Nickel's that it builds and destroys itself. Its size here is only an upper bound.
+template <int BYTES> struct Room { qint64 bytes[BYTES / 8]; void *at() { return bytes; } Room() { memset(bytes, 0, sizeof bytes); } };
+typedef Room<16> Volume;     // 8 bytes: vtable and shared data
+typedef Room<16> Mark;       // Bookmark, the same
+typedef Room<128> Prefs;     // ReadingSettings, PowerSettings, ApplicationSettings…
+
+#define NICKEL(X) \
+    /* the window and what's on it */ \
+    X(void *, controller, (), "_ZN20MainWindowController14sharedInstanceEv") \
+    X(QWidget *, currentView, (const void *), "_ZNK20MainWindowController11currentViewEv") \
+    X(void, popToFirstView, (void *), "_ZN20MainWindowController14popToFirstViewEv") \
+    X(void, closeDialogs, (void *), "_ZN20MainWindowController18closeActiveDialogsEv") \
+    X(void *, afterSetup, (), "_ZN24N3PostFTEWorkflowManager14sharedInstanceEv") \
+    X(bool, setupDone, (void *), "_ZN24N3PostFTEWorkflowManager19isWorkflowCompletedEv") \
+    /* a book */ \
+    X(void, volumeById, (void *ret, const QString *id, const QString *db), "_ZN13VolumeManager7getByIdERK7QStringS2_") \
+    X(bool, volumeValid, (const void *), "_ZNK6Volume7isValidEv") \
+    X(void, volumeGone, (void *), "_ZN6VolumeD1Ev") \
+    X(QObject *, volumes, (), "_ZN13VolumeManager14sharedInstanceEv") \
+    X(QString, contentId, (const void *), "_ZNK7Content5getIdEv") \
+    X(void, readAction, (void *self, QObject *parent, const void *volume), "_ZN19ReadBookActionProxyC1EP7QObjectRK6Volume") \
+    X(void, readActionGo, (void *), "_ZN19ReadBookActionProxy10onSelectedEv") \
+    X(void, closeBook, (), "_ZN17ReadingController16closeReadingViewEv") \
+    /* the page */ \
+    X(const void *, viewVolume, (const QWidget *), "_ZNK11ReadingView9getVolumeEv") \
+    X(int, page, (QWidget *), "_ZN11ReadingView19fullBookCurrentPageEv") \
+    X(int, pages, (QWidget *), "_ZN11ReadingView18fullBookTotalPagesEv") \
+    X(int, chapterPage, (QWidget *), "_ZN11ReadingView18chapterCurrentPageEv") \
+    X(int, chapterPages, (QWidget *), "_ZN11ReadingView17chapterTotalPagesEv") \
+    X(QString, chapterTitle, (QWidget *), "_ZN11ReadingView15getChapterTitleEv") \
+    X(void, goToPage, (QWidget *, int), "_ZN11ReadingView16goToFullBookPageEi") \
+    X(void, goToChapter, (QWidget *, int), "_ZN11ReadingView11goToChapterEi") \
+    X(int, tocIndex, (QWidget *), "_ZN11ReadingView8tocIndexEv") \
+    X(int, fileIndex, (QWidget *), "_ZN11ReadingView12chapterIndexEv") \
+    X(int, filePage, (QWidget *), "_ZN11ReadingView11currentPageEv") \
+    X(int, filePages, (QWidget *), "_ZN11ReadingView10totalPagesEv") \
+    X(void, here, (void *ret, QWidget *), "_ZN11ReadingView26bookmarkForCurrentLocationEv") \
+    X(void, goToMark, (QWidget *, const void *mark), "_ZN11ReadingView12goToBookmarkERK8Bookmark") \
+    X(void, showFound, (QWidget *, const void *mark), "_ZN11ReadingView21highlightSearchResultERK8Bookmark") \
+    X(void, hideFound, (QWidget *), "_ZN11ReadingView30unhighlightSearchResultsSignalEv") \
+    /* a place in a book */ \
+    X(void, markNew, (void *), "_ZN8BookmarkC1Ev") \
+    X(void, markGone, (void *), "_ZN8BookmarkD1Ev") \
+    X(QString, markFile, (const void *), "_ZNK8Bookmark12getContentIdEv") \
+    X(QString, markPath, (const void *), "_ZNK8Bookmark21getStartContainerPathEv") \
+    X(int, markOffset, (const void *), "_ZNK8Bookmark14getStartOffsetEv") \
+    X(void, setMarkBook, (void *, const QVariant &), "_ZN8Bookmark11setVolumeIdERK8QVariant") \
+    X(void, setMarkFile, (void *, const QVariant &), "_ZN8Bookmark12setContentIdERK8QVariant") \
+    X(void, setMarkStart, (void *, const QVariant &), "_ZN8Bookmark21setStartContainerPathERK8QVariant") \
+    X(void, setMarkStartChild, (void *, const QVariant &), "_ZN8Bookmark27setStartContainerChildIndexERK8QVariant") \
+    X(void, setMarkStartAt, (void *, const QVariant &), "_ZN8Bookmark14setStartOffsetERK8QVariant") \
+    X(void, setMarkEnd, (void *, const QVariant &), "_ZN8Bookmark19setEndContainerPathERK8QVariant") \
+    X(void, setMarkEndChild, (void *, const QVariant &), "_ZN8Bookmark25setEndContainerChildIndexERK8QVariant") \
+    X(void, setMarkEndAt, (void *, const QVariant &), "_ZN8Bookmark12setEndOffsetERK8QVariant") \
+    /* settings */ \
+    X(const void *, device, (), "_ZN6Device16getCurrentDeviceEv") \
+    X(void, prefsNew, (void *self, const void *device, bool), "_ZN8SettingsC2ERK6Deviceb") \
+    X(void, prefsGone, (void *self), "_ZN8SettingsD2Ev") \
+    X(void *, powerPrefs, , "_ZTV13PowerSettings") \
+    X(void *, readingPrefs, , "_ZTV15ReadingSettings") \
+    X(void, saveLight, (void *prefs, int), "_ZN13PowerSettings18setFrontLightLevelEi") \
+    X(int, savedLight, (void *prefs), "_ZN13PowerSettings18getFrontLightLevelEv") \
+    X(void, saveWarmth, (void *prefs, int), "_ZN13PowerSettings15setColorSettingEi") \
+    X(bool, autoWarm, (void *prefs), "_ZN13PowerSettings16autoColorEnabledEv") \
+    X(void, setAutoWarm, (void *prefs, bool), "_ZN13PowerSettings19setAutoColorEnabledEb") \
+    X(bool, dark, (void *prefs), "_ZN15ReadingSettings11getDarkModeEv") \
+    X(void, setDark, (void *prefs, bool), "_ZN15ReadingSettings11setDarkModeEb") \
+    X(double, weight, (void *prefs, const QString &family), "_ZN15ReadingSettings20getReadingFontWeightERK7QString") \
+    X(void, setWeight, (void *prefs, const QString &family, double), "_ZN15ReadingSettings20setReadingFontWeightERK7QStringd") \
+    /* the light */ \
+    X(void, lightNew, (void *self, QObject *parent), "_ZN10FrontLightC1EP7QObject") \
+    X(int, light, (const void *), "_ZNK10FrontLight10brightnessEv") \
+    X(int, minLight, (const void *), "_ZNK10FrontLight13minBrightnessEv") \
+    X(int, maxLight, (const void *), "_ZNK10FrontLight13maxBrightnessEv") \
+    X(void, setLight, (const void *, int, int ms), "_ZNK10FrontLight13setBrightnessEii") \
+    X(int, warmth, (const void *), "_ZNK10FrontLight11temperatureEv") \
+    X(int, minWarmth, (const void *), "_ZNK10FrontLight14minTemperatureEv") \
+    X(int, maxWarmth, (const void *), "_ZNK10FrontLight14maxTemperatureEv") \
+    X(void, setWarmth, (void *, int, bool, int ms), "_ZN10FrontLight14setTemperatureEibi") \
+    /* the letters of the book: Kobo's own menu, never shown */ \
+    X(void, fontMenuNew, (void *self, QWidget *view, QWidget *parent), "_ZN33ReadingMenuFontSettingsControllerC1EP11ReadingViewP7QWidget") \
+    X(void, fontMenuLoad, (void *), "_ZN33ReadingMenuFontSettingsController8loadViewEv") \
+    X(void, fontMenuRead, (void *), "_ZN33ReadingMenuFontSettingsController23updateFontSettingValuesEv") \
+    X(void, fontMenuApply, (void *), "_ZN33ReadingMenuFontSettingsController17updateReadingViewEv") \
+    X(void, setSize, (void *, int), "_ZN33ReadingMenuFontSettingsController14adjustFontSizeEi") \
+    X(void, setFamily, (void *, const QString &), "_ZN33ReadingMenuFontSettingsController16adjustFontFamilyERK7QString") \
+    X(void, setSpacing, (void *, int), "_ZN33ReadingMenuFontSettingsController17adjustLineSpacingEi") \
+    X(void, setMargins, (void *, int), "_ZN33ReadingMenuFontSettingsController13adjustMarginsEi") \
+    X(void, setJustified, (void *, QWidget *button), "_ZN33ReadingMenuFontSettingsController25justificationButtonTappedEP7QWidget") \
+    X(QWidget *, sizeSlider, (const QWidget *), "_ZNK27ReadingMenuFontSettingsView16fontSizeScrubberEv") \
+    X(QWidget *, spacingSlider, (const QWidget *), "_ZNK27ReadingMenuFontSettingsView19lineSpacingScrubberEv") \
+    X(QWidget *, marginsSlider, (const QWidget *), "_ZNK27ReadingMenuFontSettingsView15marginsScrubberEv") \
+    X(QWidget *, families, (const QWidget *), "_ZNK27ReadingMenuFontSettingsView16fontFaceDropDownEv") \
+    X(QWidget *, justifyButton, (const QWidget *), "_ZNK27ReadingMenuFontSettingsView23fullJustificationButtonEv") \
+    X(QWidget *, raggedButton, (const QWidget *), "_ZNK27ReadingMenuFontSettingsView23leftJustificationButtonEv") \
+    X(QVariant, familyAt, (const QWidget *, int), "_ZNK24MultiSelectTouchDropDown8itemDataEi") \
+    X(QVariant, familyNow, (const QWidget *), "_ZNK24MultiSelectTouchDropDown11currentDataEv") \
+    X(QString, familyName, (const QWidget *), "_ZNK24MultiSelectTouchDropDown11currentTextEv") \
+    X(bool, canWeigh, (const QString &family), "_ZN14N3FontTypeUtil14isMonotypeFontERK7QString")
+
+#define NICKEL_FIELD(ret, name, args, symbol) ret (*name) args;     // no arguments at all, not even (): a piece of data
+struct Functions { NICKEL(NICKEL_FIELD) };
+#undef NICKEL_FIELD
+extern Functions N;
+bool lookUp();                                         // true when what everything else rests on is there
+
+QWidget *window();                                     // Nickel's window, or null before it exists
+QWidget *view();                                       // what Nickel shows now, under anything of ours
+QWidget *reading();                                    // the book, when that is what it shows
+bool is(const QObject *o, const char *className);      // by its written class, with its parents
+
+bool open(const QString &volumeId);                    // opens a book by Nickel's own way
+QString openBook();                                    // the id of the one being read
+
+// Nickel's settings: `kind` is N.powerPrefs or N.readingPrefs. Null when this version of Nickel has none.
+class Options {
+public:
+    explicit Options(void *kind);
+    ~Options();
+    void *at() { return ok ? prefs.at() : 0; }
+private:
+    Prefs prefs; bool ok;
+};
+
+// A place in a book by its sentences ("kobo.N.M" and a letter in it), from one to another.
+class Place {
+public:
+    Place(const QString &book, const QString &file, int n, int m, int offset, int n2 = 0, int m2 = 0, int offset2 = 0);
+    ~Place() { if (N.markGone) N.markGone(mark.at()); }
+    const void *at() { return mark.at(); }
+private:
+    Mark mark; Q_DISABLE_COPY(Place)
+};
+// Where the open page begins. False if it can't be told.
+bool here(QString *file, int *n, int *m, int *offset);
+
+// Calls `act` when `from` gives a signal, by its written form: "pageChanged(int)". False if it has no such signal.
+typedef std::function<void(void **args)> Heard;
+bool listen(QObject *from, const char *signal, const Heard &act);
+
+void log(const char *format, ...) __attribute__((format(printf, 1, 2)));
+
+}

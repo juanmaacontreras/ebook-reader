@@ -46,6 +46,7 @@ public:
     const Look look;
     const qreal scale;
     QVector<Spot> spots;
+    Act before, after;      // a finger swept to the right or to the left: the page before, the one after
 
     void fill(qreal x, qreal y, qreal w, qreal h, Ink ink, qreal round = 0);
     void frame(qreal x, qreal y, qreal w, qreal h, Ink ink, qreal line, qreal round = 0);  // drawn inwards
