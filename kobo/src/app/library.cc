@@ -91,6 +91,10 @@ QImage cover(const ui::Book &b, int w, int h) {
 
 // --- the index -------------------------------------------------------------------------------------------------------------
 
+QString placeOf(const QString &book) {
+    QString at; ask("SELECT ChapterIDBookmarked FROM content WHERE ContentID = ? AND ContentType = '6'", QVariantList() << book, [&at](QSqlQuery &q) { at = q.value(0).toString(); }); return at;
+}
+
 bool finished(const QString &book) {
     bool is = false; ask("SELECT ReadStatus FROM content WHERE ContentID = ? AND ContentType = '6'", QVariantList() << book, [&is](QSqlQuery &q) { is = q.value(0).toInt() == ui::Finished; }); return is;
 }

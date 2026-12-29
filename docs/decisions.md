@@ -494,3 +494,7 @@
   - No date for the end of a book ("prefiero que no diga fecha"): how long he has read it, and how long is left.
   - **A printed book counts too**: he times it in Bitácora, and it comes back from there ("si lo leo en físico yo cuento el tiempo, pero
     nunca se visualiza en ningún lado"). And both talk every minute, not every 15 ("tarda un montón"). See docs/bitacora.md.
+- **2026-12-29 — Version 7 of the Kobo's interface: a frame, and books that open at once.** Black under the finger didn't convince him
+  ("no me gusta cuando toco el libro para leer se pone todo en negro"): **option B**, a frame, over A. And for a book not around the whole
+  card ("tampoco me convence que el recuadro sea en todo"): only its cover. "Sigo sintiendo que tarda… en cargar el libro": nearly all of
+  it is Kobo's own loading, so the page where he left it shows meanwhile, and ours no longer waits up to 1 s for Atril.

@@ -8,8 +8,10 @@
 #include <QStackedWidget>
 #include <QTimer>
 #include <QTimerEvent>
+#include <QTouchEvent>
 #include "../nickel/nickel.h"
 #include "../ui/strings.h"
+#include "lastpage.h"
 #include "store.h"
 
 using namespace ui;
@@ -67,7 +69,7 @@ void App::viewChanged() {
     if (rest != Awake) return;
     if (N.firstTime && N.firstTimeOver && !N.firstTimeOver(N.firstTime())) { base->putAway(); ours = false; return; }        // a Kobo just out of its box, or reset: its first steps are Kobo's
     if (r && r != book) enterBook(r);
-    else if (!r) { if (book) leaveBook(); if (!ours) showShelf(true); }
+    else if (!r) { bool was = book; if (book) leaveBook(); if (!ours || (was && where == PAGE)) showShelf(true); }
 }
 
 Status App::status() const {
@@ -84,7 +86,7 @@ void App::readBooks() { books = library::books(); if (!books.isEmpty() && books[
 void App::fill(Book *b, QString *chapter) const {
     library::Contents c = library::contents(b->id); if (c.total > 0) b->minutes = minutes((1 - b->read) * c.total, c.language);
     if (!chapter) return;
-    QString at; library::ask("SELECT ChapterIDBookmarked FROM content WHERE ContentID = ? AND ContentType = '6'", QVariantList() << b->id, [&at](QSqlQuery &q) { at = q.value(0).toString().section('#', 0, 0); });
+    QString at = library::placeOf(b->id).section('#', 0, 0);
     int file = -1; for (int i = 0; i < c.files.size() && !at.isEmpty(); i++) if (c.files[i] == at || c.files[i].endsWith('!' + at.section('/', -1)) || c.files[i].endsWith('/' + at.section('/', -1))) file = i;
     foreach (const library::Entry &e, c.entries) { int f = c.files.indexOf(e.place.section('#', 0, 0)); if (f >= 0 && f <= file) *chapter = e.title; }
 }
@@ -117,7 +119,14 @@ void App::drawShelf(bool flash) {
 }
 
 void App::open(const Book &b) {
-    opening.start(); if (!nickel::open(b.id)) nickel::log("couldn't open the book");
+    opening.start(); early.clear(); QImage page = goesOn(b.id) || library::finished(b.id) ? QImage() : lastpage::of(b.id, library::placeOf(b.id));
+    // Kobo takes a while to load a book. If it goes on where it was left here, its page is already known: it is there at once, to be read.
+    if (!page.isNull() && page.size() == base->window()->size()) {
+        closeOver(); where = PAGE; base->outside = Act(); base->show([page](Canvas &c) { c.picture(page, 0, 0); }); base->redraw(true);
+        later(this, 15000, [this]() { if (ours && where == PAGE && !book) showShelf(true); });
+    }
+    if (nickel::open(b.id)) return;
+    nickel::log("couldn't open the book"); if (where == PAGE) showShelf(false);
 }
 
 void App::bookOptions(const Book &b) {
@@ -164,6 +173,11 @@ bool App::eventFilter(QObject *o, QEvent *e) {
     case QEvent::Show: if (o == base) under(rest != Awake); if (o->isWidgetType() && o->parent() == parent() && o != base && o != over && o != top && o != lid) asks(static_cast<QWidget *>(o)); break;
     case QEvent::TouchBegin: case QEvent::MouseButtonPress: case QEvent::TouchUpdate: case QEvent::TouchEnd: case QEvent::MouseMove: case QEvent::MouseButtonRelease: {
         bool begins = e->type() == QEvent::TouchBegin || e->type() == QEvent::MouseButtonPress;
+        if (o == base && ours && where == PAGE) {          // he already reads, and turns the page: Kobo gets that finger once it can take it (`reveal`)
+            QTouchEvent *t = static_cast<QTouchEvent *>(e); e->accept(); if ((e->type() != QEvent::TouchBegin && e->type() != QEvent::TouchEnd) || t->touchPoints().isEmpty()) return true;
+            QPointF at = t->touchPoints().first().screenPos(); if (begins) finger = at; else if (!finger.isNull()) { early << qMakePair(finger, at); finger = QPointF(); }
+            return true;
+        }
         if (begins && (!sheet || over->lets)) swallow = false;
         if (!sheet && !swallow) break;
         QWidget *w = qobject_cast<QWidget *>(o); if (!w || w == over || w == top || w == lid) break;

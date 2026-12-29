@@ -35,12 +35,12 @@ protected:
 
 private:
     void begin(const QPointF &at); void move(const QPointF &at); void end(const QPointF &at);
-    void press(const ui::Spot &s); void lift();             // what a finger touches turns black at once, until the screen changes or the finger leaves without doing anything
+    void press(const ui::Spot &s); void lift();             // a frame around what a finger touches, at once, until the screen changes or the finger leaves without doing anything
     const ui::Spot *find(const QPointF &at, ui::Spot::Kind kind) const;
 
     Screen screen; Sheet sheet; qreal height, top;
     qreal lid;                                             // where the sheet over a screen begins
     QImage image; QVector<ui::Spot> spots; ui::Act before, after;
     bool down, used; QPointF from; ui::Spot held; bool dragging, pulling; qreal apart; int timer, stays; Stopwatch last;
-    QRect pressed; QImage under;                           // the part of the image that is black under the finger, and how it was
+    QRect pressed; QImage under;                           // the part of the image with the frame, and how it was
 };

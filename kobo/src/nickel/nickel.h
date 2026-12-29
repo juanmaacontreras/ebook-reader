@@ -218,6 +218,7 @@ QObject *reader();                                          // and what draws it
 bool is(const QObject *o, const char *className);      // by its written class, with its parents
 
 bool open(const QString &volumeId);                    // opens a book by Nickel's own way
+void touch(const QPointF &from, const QPointF &to);      // a finger, for whatever is there now
 QString openBook();                                    // the id of the one being read
 void setState(const QString &volumeId, int state);     // 0 to read (from its beginning), 1 being read, 2 finished; Kobo tells the server
 bool picture(const QPoint &at, QImage *image, QString *caption);    // the one under a finger on the page

@@ -115,15 +115,19 @@ void pager(Canvas &c, int page, int pages, const std::function<void(int)> &go) {
 
 // --- the library -----------------------------------------------------------------------------------------------------
 
-static void card(Canvas &c, const Home &h) {
+// A book that is touched: the frame goes around its cover, a little apart, so it is seen over any of them.
+static QRectF around(const QRectF &cover) { return cover.adjusted(-7, -7, 7, 7); }
+
+static QRectF card(Canvas &c, const Home &h) {
     const Book &b = *h.card;
-    c.fill(28, 60, 480, 220, Card, 24); coverAt(c, b, h.cover, 46, 78, 120, 184, false);
+    c.fill(28, 60, 480, 220, Card, 24); QRectF cover = coverAt(c, b, h.cover, 46, 78, 120, 184, false);
     qreal y = 82 + c.text(b.title, Type(800, 29, -.6, 1.15), 188, 82, 298, Text, Left, true, 3);
     if (!b.author.isEmpty() && y < 176) c.line(b.author, Type(400, 18), 188, y + 9, 298, 23.4, Muted);
     progress(c, 188, 219.9, 298, b.read);
     QString right = b.state == Finished ? say::states()[Finished] : b.minutes >= 0 ? say::left(b.minutes) : QString();
     qreal w = right.isEmpty() ? 0 : c.line(right, CAPTION, 188, 237.9, 298, 22.1, Soft, Right);
     c.line(b.pages ? say::of(qMax(b.page, 1), b.pages) : QString("%1 %").arg(qRound(b.read * 100)), CAPTION, 188, 237.9, 298 - w - 12, 22.1, Soft);
+    return cover;
 }
 
 static QVector<QRectF> shelf(Canvas &c, const Home &h, qreal top, qreal pitch, int rows) {
@@ -142,15 +146,15 @@ static QVector<QRectF> shelf(Canvas &c, const Home &h, qreal top, qreal pitch, i
 void home(Canvas &c, const Home &h) {
     status(c, h.status, h.summary, h.settings);
     if (!h.card && h.shelf.isEmpty()) return;
-    qreal top, pitch; int rows;
-    if (h.page == 1 && h.card) { card(c, h); top = 304; pitch = 184; rows = 2; } else { top = 68; pitch = 194; rows = 3; }
+    qreal top, pitch; int rows; QRectF first;
+    if (h.page == 1 && h.card) { first = card(c, h); top = 304; pitch = 184; rows = 2; } else { top = 68; pitch = 194; rows = 3; }
     QVector<QRectF> covers = shelf(c, h, top, pitch, rows);
     if (!h.notice) pager(c, h.page, h.pages, h.go);
     // What can be touched: a book opens; held, its state comes up.
-    if (h.page == 1 && h.card) { Book b = *h.card; std::function<void(const Book &)> open = h.open, hold = h.hold; c.tap(28, 60, 480, 220, [open, b]() { open(b); }, 24); c.hold(28, 60, 480, 220, [hold, b]() { hold(b); }); }
+    if (h.page == 1 && h.card) { Book b = *h.card; std::function<void(const Book &)> open = h.open, hold = h.hold; c.tap(28, 60, 480, 220, [open, b]() { open(b); }, around(first), 13); c.hold(28, 60, 480, 220, [hold, b]() { hold(b); }); }
     for (int i = 0; i < h.shelf.size() && i < rows * 4; i++) {
         Book b = h.shelf[i]; std::function<void(const Book &)> open = h.open, hold = h.hold; qreal x = 28 + 128 * (i % 4) - 14, y = top + pitch * (i / 4) - 6;
-        c.tap(x, y, 124, 180, [open, b]() { open(b); }, covers[i], 6); c.hold(x, y, 124, 180, [hold, b]() { hold(b); });
+        c.tap(x, y, 124, 180, [open, b]() { open(b); }, around(covers[i]), 13); c.hold(x, y, 124, 180, [hold, b]() { hold(b); });
     }
 }
 

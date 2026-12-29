@@ -140,6 +140,7 @@ void App::asks(QWidget *d) {
         nickel::log("Kobo %s: %s | %s | %s | %s", only ? "says" : "asks", qPrintable(a.question), qPrintable(a.text), qPrintable(a.no), qPrintable(a.yes));
         if (single && only && !(opening.isValid() && opening.elapsed() < 10000)) { answer(dialog, yes); return; }
         if (single) { a.yes = yes ? a.yes : a.no.isEmpty() ? "OK" : a.no; a.no.clear(); } else yes = true;
+        if (ours && where == PAGE && !book) showShelf(false);       // the book that was touched doesn't open
         Act over = [this]() { asking = 0; closeOver(); later(this, 1000, [this]() { noticeWaiting(); }); };
         a.onYes = [this, dialog, yes, over]() { over(); if (dialog) answer(dialog, yes); }; a.onNo = [this, dialog, over]() { over(); if (dialog) answer(dialog, false); };
         sheet([a](Canvas &c) { return ask(c, a); }, !single ? a.onNo : only ? a.onYes : Act([]() { })); asking = dialog;

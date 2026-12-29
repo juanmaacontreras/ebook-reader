@@ -1,4 +1,5 @@
 #include "nickel.h"
+#include <sys/time.h>
 #include <QApplication>
 #include <QCoreApplication>
 #include <QEvent>
@@ -7,10 +8,13 @@
 #include <QMutex>
 #include <QSet>
 #include <QThread>
+#include <QTouchDevice>
+#include <QWindow>
 #include <cstdarg>
 #include <cstdio>
 #include <ctime>
 #include <dlfcn.h>
+#include <qpa/qwindowsysteminterface.h>
 #include <unistd.h>
 #include "../../NickelHook/NickelHook.h"
 
@@ -46,6 +50,12 @@ bool open(const QString &id) {
     }
     if (N.volumeGone) N.volumeGone(v.at());
     return ok;
+}
+void touch(const QPointF &from, const QPointF &to) {
+    QWidget *w = window(); if (!w || !w->windowHandle() || QTouchDevice::devices().isEmpty()) return;
+    typedef QWindowSystemInterface::TouchPoint Point; Point p; p.id = 1; p.pressure = 1; p.state = Qt::TouchPointPressed; p.area = QRectF(from - QPointF(1, 1), QSizeF(2, 2));
+    QTouchDevice *d = const_cast<QTouchDevice *>(QTouchDevice::devices().first()); QWindowSystemInterface::handleTouchEvent(w->windowHandle(), d, QList<Point>() << p);
+    p.state = Qt::TouchPointReleased; p.area.moveCenter(to); QWindowSystemInterface::handleTouchEvent(w->windowHandle(), d, QList<Point>() << p);
 }
 QString openBook() { QWidget *r = reading(); return r && N.viewVolume && N.contentId ? N.contentId(N.viewVolume(r)) : QString(); }
 
@@ -168,7 +178,7 @@ void log(const char *format, ...) {
     // To look into something: a file with this name, made by hand, collects what the add-on says.
     static const char *FILE_NAME = "/mnt/onboard/.adds/atril/log";
     if (access(FILE_NAME, W_OK)) return;
-    if (FILE *f = fopen(FILE_NAME, "a")) { time_t t = time(0); char d[24]; strftime(d, sizeof d, "%F %T", localtime(&t)); fprintf(f, "%s %s\n", d, s); fclose(f); }
+    if (FILE *f = fopen(FILE_NAME, "a")) { struct timeval t; gettimeofday(&t, 0); char d[24]; strftime(d, sizeof d, "%F %T", localtime(&t.tv_sec)); fprintf(f, "%s.%03d %s\n", d, int(t.tv_usec / 1000), s); fclose(f); }
 }
 
 }
