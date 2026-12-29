@@ -290,8 +290,9 @@ def main() -> None:
         check(half.rsplit(":", 1)[1] in rows[one["id"]]["cfi"] and path(rows[off["id"]]["cfi"]) == path(s2["sentences"][1]["c"]), "…to the letter; the whole sentence when both don't see the chapter alike")
         want = sql(f"select sum(seconds)::int s from reading_sessions where book_id = {lit(bid)}")[0]["s"]
         sm = r["summary"]
-        check(len(sm["days"]) == 8 and sum(sm["days"]) + sm["before"] == want and sm["known"].get(bid) == 9, f"summary: {want} s read, and the Kobo's 9 minutes known")
-        check(any(x["book"] == bid for x in sm["books"]), "…with the book's own hours")
+        today = datetime.now(timezone(timedelta(hours=-3))).weekday()
+        check(len(sm["days"]) == today + 1 and sum(sm["days"]) == want and sm["known"].get(bid) == 9, f"summary: {want} s read, and the Kobo's 9 minutes known")
+        check(any(x["book"] == bid and x["seconds"] == want for x in sm["books"]) and sm["last"]["book"] == bid, "…with the book's own hours, and the last sitting")
         twin = mark()                                           # the same word at the same place, by another id: as if both devices had kept it
         _, _, r = talk(book=bid, here={"file": fl["p"], "n": 2, "when": ts(t1)}, seen=r["place"]["at"], words=True, marks=[one, twin], gone=[{"id": two["id"], "when": ts(later())}])
         check(r["place"] is None and "summary" not in r and set(r["done"]) == {one["id"], two["id"], twin["id"]}, "told once: the same place isn't told again, and sending a mark twice does no harm")
