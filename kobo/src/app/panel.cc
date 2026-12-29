@@ -10,6 +10,7 @@ using namespace ui;
 ui::Look Panel::look = LIGHT;
 std::function<QImage()> Panel::page;
 static const qreal SCALE = 2;
+static const qreal LINE = 3;                   // units: the frame around what is touched
 static const int HOLD = 500;                   // ms
 static const int STAYS = 6000;                 // ms: what was touched stays marked while it does its work (a book that opens), and this at most
 static const qreal NEAR = 10;                  // units: a finger that misses by this still counts
@@ -77,14 +78,15 @@ void Panel::paintEvent(QPaintEvent *e) {
     QPainter p(this); foreach (const QRect &r, e->region().rects()) p.drawImage(r.topLeft(), image, r);
 }
 
-// The e-ink takes about half a second for greys and half of that for plain black and white: so there is no grey in the mark,
-// and it goes with the quick way of drawing, as Kobo's own buttons do.
+// The e-ink takes about half a second for greys and half of that for plain black and white: so there is no grey in the frame, and
+// it goes with the quick way of drawing, as Kobo's own buttons do. Only its edge is sent: what is inside stays as it is.
 void Panel::press(const Spot &s) {
     lift(); QRect r = QRectF(s.seen.x() * SCALE, (s.seen.y() - top) * SCALE, s.seen.width() * SCALE, s.seen.height() * SCALE).toAlignedRect() & image.rect(); if (r.isEmpty()) return;
-    under = image.copy(r); pressed = r; QImage mark = under;
-    for (int y = 0; y < mark.height(); y++) { QRgb *p = (QRgb *)mark.scanLine(y); for (int x = 0; x < mark.width(); x++) p[x] = qGray(p[x]) > 127 ? qRgb(0, 0, 0) : qRgb(255, 255, 255); }
-    { QPainter p(&image); QBrush b(mark); b.setTransform(QTransform::fromTranslate(r.x(), r.y())); QPainterPath round; round.addRoundedRect(r, s.round * SCALE, s.round * SCALE); p.fillPath(round, b); }
-    setAttribute(Qt::WA_KoboEpdWfModeDirect); repaint(r); setAttribute(Qt::WA_KoboEpdWfModeDirect, false);
+    under = image.copy(r); pressed = r; qreal line = LINE * SCALE, round = qMin(s.round * SCALE, qMin(r.width(), r.height()) / 2.), in = qMax<qreal>(round - line, 0);
+    int light = 0, dark = 0; for (int x = under.width() / 4; x < under.width() * 3 / 4; x++) for (int k = 0; k < 2; k++) (qGray(under.pixel(x, k ? under.height() - 1 - line / 2 : line / 2)) > 127 ? light : dark)++;
+    QPainterPath f; f.setFillRule(Qt::OddEvenFill); f.addRoundedRect(r, round, round); f.addRoundedRect(QRectF(r).adjusted(line, line, -line, -line), in, in);
+    QPainter(&image).fillPath(f, light >= dark ? Qt::black : Qt::white); int edge = std::ceil(line + .3 * round);
+    setAttribute(Qt::WA_KoboEpdWfModeDirect); foreach (const QRect &side, (QRegion(r) - r.adjusted(edge, edge, -edge, -edge)).rects()) repaint(side); setAttribute(Qt::WA_KoboEpdWfModeDirect, false);
 }
 void Panel::lift() {
     if (stays) { killTimer(stays); stays = 0; }

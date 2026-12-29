@@ -13,6 +13,7 @@
 #include "../nickel/nickel.h"
 #include "../ui/strings.h"
 #include "app.h"
+#include "lastpage.h"
 #include "store.h"
 
 using namespace ui;
@@ -176,6 +177,10 @@ void App::keepPlace() {
     store::Together once; QVariantMap p, all = store::get("left").toMap(); p["file"] = file; p["n"] = spot.n; p["m"] = spot.m; p["at"] = spot.offset; p["page"] = spot.page; all[bookId] = p; store::set("left", all);
     if (moved) notePlace(spot);
 }
+void App::keepPage() {
+    if (!book || !ready || base->isVisible() || library::finished(bookId)) return;
+    Way w = leftAt(); if (w.n) lastpage::keep(bookId, QString("%1#kobo.%2.%3").arg(contents.files.value(w.file)).arg(w.n).arg(w.m), pageImage());
+}
 App::Way App::leftAt() const { QVariantMap p = store::get("left").toMap().value(bookId).toMap(); Way w; w.file = contents.files.indexOf(p["file"].toString()); if (w.file < 0) return Way(); w.page = p["page"].toInt(); w.n = p["n"].toInt(); w.m = p["m"].toInt(); w.offset = p["at"].toInt(); return w; }
 
 void App::stay(const Way &w) { turnedAt = stamp(QDateTime::currentDateTime()); notePlace(w); talk(true); }
@@ -241,6 +246,8 @@ void App::follow(const QString &by, const QString &at, int wait) {
     later(this, wait, [this, its]() { if (trip == its) arrived(); });       // the same page tells nothing
 }
 void App::arrived() { if (!arriving) return; Act f = arriving; arriving = Act(); f(); }
+
+bool App::goesOn(const QString &id) const { return store::get("elsewhere").toMap().contains(id); }
 
 // The open book went on by another device: to that place, while nothing was read here since it was opened; else it is offered.
 bool App::goOn() {

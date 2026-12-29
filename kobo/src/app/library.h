@@ -20,6 +20,7 @@ QImage cover(const ui::Book &b, int width, int height);    // in the design's un
 void forgetCovers();
 QImage toPanel(const QImage &from);                         // in the sixteen greys of the panel
 
+QString placeOf(const QString &book);                      // where Kobo goes on with it: "c5.xhtml#kobo.12.3"
 bool finished(const QString &book);                        // now, whoever said so
 
 // The index of a book. `place` is the text file it begins in; words, what it holds until the next entry (-1: not counted).

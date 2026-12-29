@@ -66,9 +66,13 @@ For later: 34 (touching a name tells who that is, up to where he read).
   `uninstall` (take it out), `starts`, `crash`, `log` (only if the file exists: made by hand to look into something).
 - **Drawing**: `ui/` knows nothing of Nickel. Screens are functions over a `Canvas` in design units (536 × 724, two pixels
   each); `Panel` shows one, compares it with what was there and gives e-ink only the parts that changed.
-- **Under the finger** (version 5): what is touched turns black at once, as Kobo's own buttons do (`Panel::press`), in plain black and
-  white because that is what e-ink draws quickly (`WA_KoboEpdWfModeDirect`, waveform 1, DU). Each `Canvas::tap` says the shape that turns.
-  The mark goes with the next drawing, or when the finger leaves without doing anything; a book that opens keeps it until its page.
+- **Under the finger** (version 7): a frame around what is touched, at once (`Panel::press`), in plain black or white because that is
+  what e-ink draws quickly (`WA_KoboEpdWfModeDirect`, waveform 1, DU); only its four sides are sent. Each `Canvas::tap` says the shape it
+  goes around: for a book, its cover, also in the card. It goes with the next drawing, or when the finger leaves without doing anything.
+- **A book opens at once** (version 7): on closing it, or sleeping in it, its page is kept as a picture (`lastpage.cc`, `.adds/atril/pages`,
+  the last 6 books, some 100 KB each). Touched, the picture shows while Kobo loads the real page under it (`where == PAGE`); then one takes
+  the other's place without a blink. Fingers meanwhile are kept and given to Kobo (`nickel::touch`). No picture, and the shelf waits as
+  before, if Kobo's database or Atril says that it goes on elsewhere, if it is finished, or if the theme or the letters changed.
 - **Signals** are heard without moc (`nickel::listen`). Some come from Nickel's other threads: they are heard a moment later
   in the one that draws, without arguments. Anything started in them directly (a timer) never fires.
 - **Words**: positions are Atril's KEPUB `koboSpan` ids, `kobo.<sentence>.<piece>`; `words.cc` reads the chapter's text from the
@@ -99,7 +103,7 @@ Version 1 sent `book`, `here`, `seen` and got one `place`; without `places` in t
   newer place it hasn't heard of takes nobody back, and it is told that place instead. Knowing it (`seen`), any page counts:
   that is what "Volver" is. Kobo's own reports go on (`docs/kobo.md`) and often say the same a moment before.
   - It goes there by itself only while nothing was read since the book was opened or the Kobo woke; else one line offers it,
-    once. The shelf stays over the book until its page is ready, 1 s more if the answer is on its way.
+    once. The shelf stays over the book until its page is ready, or its picture ("A book opens at once"). An answer that comes later takes the page there then.
 - **State**: a finished book stays finished wherever it is opened or left, and where it was left isn't kept: Kobo's program keeps no
   place of a book in that state, and `updateReadingStatus()`, which would take it for one being read, is stopped (`readStatus` in
   `main.cc`). Only by hand it changes: held on the shelf, at the end of the book, or in Atril. The last one chosen is every device's.

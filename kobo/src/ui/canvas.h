@@ -35,7 +35,7 @@ struct Spot {               // something that can be touched
     QRectF at;              // in design units, from the screen's corner
     Act act; Slide slide;
     qreal from, length;     // Drag: the track
-    QRectF seen; qreal round;  // Tap: what turns black under the finger, and its corners
+    QRectF seen; qreal round;  // Tap: what gets a frame under the finger, and its corners
 };
 
 class Canvas {

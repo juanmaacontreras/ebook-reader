@@ -3,6 +3,7 @@
 #include "../nickel/nickel.h"
 #include "../ui/strings.h"
 #include "app.h"
+#include "lastpage.h"
 #include "store.h"
 
 using namespace ui;
@@ -23,15 +24,17 @@ void App::enterBook(QWidget *view) {
 void App::opened() {
     if (ready) return;
     ready = true; atFile = N.fileIndex(book); atPage = N.chapterPage(book); if (goOn()) return;
-    if (!talking) { reveal(); return; }
-    QWidget *in = book; later(this, 1000, [this, in]() { if (book == in && !arriving) reveal(); });
+    reveal();                                              // if Atril is still to answer, it goes there then
 }
 // Nickel counts the pages since the whole screen last blinked, and it blinks at 0. This page comes with that blink, which
-// cleans the shelf from under it, and not the first one turned; after that, the next is a chapter away.
+// cleans the shelf from under it, and not the first one turned; after that, the next is a chapter away. If its picture was
+// already there it had that blink: the real one takes its place and nothing is seen.
 void App::reveal() {
     if (!ours) return;
-    ours = false; if (N.blinkNow && N.blinkLater) N.blinkNow(book); later(this, 300, [this]() { calm(); });
+    Way now = here(), left = leftAt(); bool there = where == PAGE && now.n && now.file == left.file && now.n == left.n && now.m == left.m && now.offset == left.offset; if (where == PAGE) nickel::log("its page was %s", there ? "there" : "another");
+    ours = false; if (there) calm(); else { if (N.blinkNow && N.blinkLater) N.blinkNow(book); later(this, 300, [this]() { calm(); }); }
     base->putAway(); atFile = N.fileIndex(book); atPage = N.chapterPage(book); timePage(); if (marksDue) showMarks();
+    if (there) later(this, 0, [this]() { for (int i = 0; i < early.size(); i++) nickel::touch(early[i].first, early[i].second); early.clear(); }); else early.clear();
 }
 
 void App::calm() { if (book && N.blinkNow && N.blinkLater) { N.blinkNow(book); N.blinkLater(book); } }
@@ -77,7 +80,7 @@ int App::chapterOf(int file, int at) const {
 void App::barAsked() { if (following) return; if (over->isVisible()) closeOver(); else if (book) showBar(); }
 
 void App::showBar() {
-    barOpen = true; bar.back = [this]() { keepPlace(); closeBook(); };
+    barOpen = true; bar.back = [this]() { keepPlace(); keepPage(); closeBook(); };
     bar.search = [this]() { showSearch(); }; bar.index = [this]() { showIndex(); }; bar.type = [this]() { showLetters(); };
     bar.move = [this](qreal at, bool done) {
         if (!book) return;
@@ -175,6 +178,7 @@ static int fromThird(int i, int steps) { return qBound(0, qRound((i * 2 + 1) / 6
 
 void App::showLetters() {
     if (!letters) letters = new nickel::Letters(book);
+    lastpage::forget();                                    // they are of every book: no page is as it was
     if (!letters->ok()) return;
     type = ui::Letters(); letters->read(); type.size = letters->sizes > 1 ? qreal(letters->size) / (letters->sizes - 1) : 0;
     type.spacing = third(letters->spacing, letters->spacings); type.margins = third(letters->margins, letters->marginSteps);
