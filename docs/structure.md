@@ -79,7 +79,7 @@ supabase/schema.sql       full schema, idempotent (tables, RLS, triggers, bucket
 supabase/functions/kobo/  Edge Function: Atril as a Kobo's store (index.ts I/O, logic.ts pure + logic_test.ts); addon.ts = our
                           interface's half; fake.ts = a database in memory for index_test.ts and the simulated Kobo
 supabase/kobo.sql         pg_cron job that keeps the Kobo function warm (one call a minute)
-supabase/functions/bitacora/  Edge Function: sessions to Bitácora every 15 min (index.ts I/O, logic.ts pure + logic_test.ts); cron in supabase/bitacora.sql
+supabase/functions/bitacora/  Edge Function: sessions to Bitácora and paper ones back, every minute (index.ts I/O, logic.ts pure + logic_test.ts); cron in supabase/bitacora.sql
 tools/screenshots.py      renders the real app in headless Chromium (design proposals)
 tools/kobo_e2e.py         Kobo sync end to end against the real backend (temporary account, cleaned up)
 tools/sync_e2e.py         device-to-device sync timing and rules (two headless devices + a simulated Kobo), real backend

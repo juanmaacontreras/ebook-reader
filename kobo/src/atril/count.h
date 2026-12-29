@@ -8,14 +8,25 @@
 
 namespace atril {
 
+// One time sitting down with a book here, by the app's rule (client/src/data/stats.ts, `sittings`). It is known without Wi-Fi.
+struct Sitting {
+    QString book, title, author; QDateTime from, to; qint64 spent;       // spent: in milliseconds
+    Sitting() : spent(0) {}
+    int seconds() const { return int((spent + 500) / 1000); }
+    bool counts() const { return seconds() >= 60; }                      // less is a book opened to look at something
+    void page(const QString &book, const QDateTime &now);                // a page of it shows: it goes on, or another one begins
+    void stops(const QDateTime &now);                                    // it was closed, or the Kobo sleeps
+    QVariantMap kept() const; static Sitting of(const QVariantMap &kept);        // as it is written, here and by Atril; empty if there is none
+};
+
 struct Count {                                 // in seconds
-    QVector<int> days; int today;              // this week's, from Monday; which of them is today
-    int week, before;                          // all of it; last week's up to this same moment, -1 if nothing was read then
-    int book, daily, pace; QDate since;        // the book's: its whole time and since when, how much a day lately, words a minute; 0: not known
-    int finished; QVariantList last;           // the books of this year, and the last of them: { book, title, author }
-    Count() : days(7, 0), today(0), week(0), before(-1), book(0), daily(0), pace(0), finished(0) {}
+    QVector<int> days; int today, week;        // this week's, from Monday; which of them is today; all of it
+    int book, finished;                        // the book's whole time; the books finished this year
+    Sitting last;                              // on any device
+    Count() : days(7, 0), today(0), week(0), book(0), finished(0) {}
 };
 // `told`: the summary as it came, with `asked`, when (milliseconds since 1970). `own`: the minutes that this Kobo counts for each book.
-Count count(const QVariantMap &told, const QDateTime &now, const QMap<QString, int> &own, const QString &book);
+// `here`: the last sitting on this Kobo.
+Count count(const QVariantMap &told, const QDateTime &now, const QMap<QString, int> &own, const QString &book, const Sitting &here);
 
 }

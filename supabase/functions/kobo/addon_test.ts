@@ -1,7 +1,7 @@
 // deno test supabase/functions/kobo
 import { assertEquals } from 'jsr:@std/assert@1'
 import said from '../../../kobo/test/talk.json' with { type: 'json' }
-import { colorOf, counts, elsewhere, fractionOf, highlightFrom, type Hour, langOf, lastMonday, type Mark, markFor, paceOf, readPackage, readTalk, sentencePath, summaryOf, wordsKept, type Talk } from './addon.ts'
+import { colorOf, counts, elsewhere, fractionOf, highlightFrom, type Hour, langOf, lastSitting, type Mark, markFor, paceOf, readPackage, readTalk, type Row, sentencePath, summaryOf, thisMonday, wordsKept, type Talk } from './addon.ts'
 import type { AtrilPosition, KepubMap, Manifest } from './logic.ts'
 
 const map: KepubMap = { v: 1, files: [{ p: 'OEBPS/Text/cap1.xhtml', i: 2, n: 3 }, { p: 'OEBPS/Text/cap2.xhtml', i: 3, n: 2 }] }
@@ -101,42 +101,46 @@ Deno.test('single words kept elsewhere', () => {
     [{ text: 'patibulario', book: 'a', title: 'A', chapter: 'Uno' }, { text: 'teórico-práctico', book: 'b', title: 'B', chapter: null }])
 })
 
-Deno.test('last week begins on its Monday, by the clock of the reader', () => {
-  const at = (now: string, zone: number) => new Date(lastMonday(Date.parse(now), zone)).toISOString()
-  assertEquals(at('2026-12-28T15:00:00Z', -180), '2026-12-21T03:00:00.000Z')     // a Monday
-  assertEquals(at('2026-12-28T02:00:00Z', -180), '2026-12-14T03:00:00.000Z')     // still Sunday night there
-  assertEquals(at('2027-01-03T23:59:00Z', 0), '2026-12-21T00:00:00.000Z')        // the Sunday that ends that week
+Deno.test('the week begins on Monday, by the clock of the reader', () => {
+  const at = (now: string, zone: number) => new Date(thisMonday(Date.parse(now), zone)).toISOString()
+  assertEquals(at('2026-12-28T15:00:00Z', -180), '2026-12-28T03:00:00.000Z')     // a Monday
+  assertEquals(at('2026-12-28T02:00:00Z', -180), '2026-12-21T03:00:00.000Z')     // still Sunday night there
+  assertEquals(at('2027-01-03T23:59:00Z', 0), '2026-12-28T00:00:00.000Z')        // the Sunday that ends that week
+})
+
+const row = (book_id: string | null, from: string, minutes: number, more: Partial<Row> = {}): Row => {
+  const at = Date.parse(`2026-12-${from}Z`)
+  return { book_id, title: null, kind: 'read', device_kind: 'ereader', started_at: new Date(at).toISOString(), ended_at: new Date(at + minutes * 60_000).toISOString(), seconds: minutes * 60, ...more }
+}
+
+Deno.test('the last sitting: what the Kobo told in many rows is one', () => {
+  const of = (...l: Row[]) => { const s = lastSitting(l); return s && [s.book_id, s.started_at.slice(8, 16), s.ended_at.slice(8, 16), s.seconds / 60] }
+  const night = [row('m', '30T01:41', 20), row('m', '30T02:03', 10), row('m', '30T02:20', 7)]
+  assertEquals(of(...night), ['m', '30T01:41', '30T02:27', 37])
+  assertEquals(of(night[2], night[0], night[1]), ['m', '30T01:41', '30T02:27', 37])                  // in any order
+  assertEquals(of(...night, row('m', '30T02:38', 5)), ['m', '30T02:38', '30T02:43', 5])              // eleven minutes later
+  assertEquals(of(...night, row('n', '30T02:28', .5)), ['m', '30T01:41', '30T02:27', 37])            // another one, opened for a moment
+  assertEquals(of(...night, row('m', '30T02:28', 9, { device_kind: 'phone' })), ['m', '30T02:28', '30T02:37', 9])
+  assertEquals(of(), null)
 })
 
 Deno.test('the summary of the reading', () => {
   const now = Date.parse('2026-12-30T01:30:00Z')                                  // Tuesday 29, 22:30 there
-  const hour = (book_id: string | null, hour: string, minutes: number, words = 0): Hour => ({ book_id, hour: `2026-12-${hour}:00:00+00:00`, seconds: minutes * 60, pace_words: words, pace_seconds: words && minutes * 60 })
-  const monte = [hour('m', '03T01', 60, 12000), hour('m', '21T23', 40, 8800), hour('m', '23T01', 30), hour('m', '29T00', 50, 10000)]
-  const s = summaryOf({
-    books: [
-      { id: 'm', title: 'Montecristo', author: 'Dumas', status: 'reading', finished_at: null }, { id: 'n', title: 'Sin abrir', author: null, status: 'reading', finished_at: null },
-      { id: 'a', title: 'A', author: null, status: 'finished', finished_at: '2026-03-01T12:00:00Z' }, { id: 'b', title: 'B', author: 'Bb', status: 'finished', finished_at: '2026-11-01T12:00:00Z' },
-      { id: 'c', title: 'C', author: '', status: 'finished', finished_at: '2026-01-01T02:00:00Z' },        // on New Year's Eve, there
-    ],
-    device: [{ book_id: 'm', kid: 'k', minutes: 90 }, { book_id: 'a', kid: null, minutes: null }],
-    hours: [...monte.slice(1), hour(null, '21T04', 5), hour('x', '30T00', 20), hour('x', '26T12', 100)], late: [{ seconds: 120 }], all: monte,
-  }, now, -180)
-  assertEquals([s.monday, s.days.map(d => d / 60)], ['2026-12-21', [45, 30, 0, 0, 0, 100, 0, 50, 20]])      // 23T01 is Tuesday 22 there
-  assertEquals(s.before / 60, 45 + 2)                                            // until Tuesday 22, 22:30: not the 30 minutes of that last hour, only what `late` says of it
-  assertEquals(s.books, [{ book: 'k', seconds: 180 * 60, first: '2026-12-02', daily: Math.round(120 * 60 / 14), pace: Math.round(30800 / 150) }])
-  assertEquals(s.finished, { count: 2, last: [{ book: 'b', title: 'B', author: 'Bb' }, { book: 'a', title: 'A', author: '' }] })
-  assertEquals(s.known, { k: 90, a: 0 })
-})
-
-Deno.test('when a book ends is said only with something to go by', () => {
-  const now = Date.parse('2026-12-28T15:00:00Z'), of = (l: [string, number][]) => summaryOf({
-    books: [{ id: 'm', title: '', author: null, status: 'reading', finished_at: null }], device: [], hours: [], late: [],
-    all: l.map(([hour, minutes]) => ({ book_id: 'm', hour, seconds: minutes * 60, pace_words: 0, pace_seconds: 0 })),
-  }, now, -180).books[0]
-  assertEquals(of([['2026-12-28T12:00:00Z', 20]]).daily, 0)                       // twenty minutes so far
-  assertEquals(of([['2026-12-27T12:00:00Z', 60], ['2026-12-28T12:00:00Z', 20]]).daily, 40 * 60)       // begun yesterday
-  assertEquals(of([['2026-10-01T12:00:00Z', 900]]).daily, 0)                      // left long ago
-  assertEquals(of([['2026-12-28T12:00:00Z', 60]]).pace, 0)
+  const hour = (book_id: string | null, hour: string, minutes: number): Hour => ({ book_id, hour: `2026-12-${hour}:00:00+00:00`, seconds: minutes * 60 })
+  const monte = [hour('m', '03T01', 60), hour('m', '21T23', 40), hour('m', '29T01', 50)]
+  const books = [
+    { id: 'm', title: 'Montecristo', author: 'Dumas', status: 'reading', finished_at: null }, { id: 'n', title: 'Sin abrir', author: null, status: 'reading', finished_at: null },
+    { id: 'a', title: 'A', author: null, status: 'finished', finished_at: '2026-03-01T12:00:00Z' }, { id: 'b', title: 'B', author: 'Bb', status: 'finished', finished_at: '2026-11-01T12:00:00Z' },
+    { id: 'c', title: 'C', author: '', status: 'finished', finished_at: '2026-01-01T02:00:00Z' },        // on New Year's Eve, there
+  ]
+  const device = [{ book_id: 'm', kid: 'k', minutes: 90 }, { book_id: 'a', kid: null, minutes: null }]
+  const of = (...rows: Row[]) => summaryOf({ books, device, hours: [monte[2], hour(null, '28T04', 5), hour('x', '30T00', 20)], rows, all: monte }, now, -180)
+  const s = of(row('m', '30T00:10', 20))
+  assertEquals([s.monday, s.days.map(d => d / 60)], ['2026-12-28', [55, 20]])     // 29T01 is Monday 28 there
+  assertEquals([s.books, s.finished, s.known], [[{ book: 'k', seconds: 150 * 60 }], { count: 2 }, { k: 90, a: 0 }])
+  assertEquals(s.last, { book: 'k', title: 'Montecristo', author: 'Dumas', from: '2026-12-30T00:10:00.000Z', to: '2026-12-30T00:30:00.000Z', seconds: 1200 })
+  assertEquals(of(row(null, '30T00:10', 20, { device_kind: 'paper', title: 'Los escarabajos' })).last?.title, 'Los escarabajos')
+  assertEquals(of().last, null)
 })
 
 // The very words that the add-on writes and reads: kobo/test/ checks its side against the same file.
@@ -149,7 +153,7 @@ Deno.test('both sides understand the same request', () => {
   assertEquals(markFor({ id: said.answer.marks[0].id, cfi: 'epubcfi(/6/8!/4/2,/1:0,/1:9)', text: 'sotavento', note: null, section: 3, deleted: false, created_at: '2026-12-20T21:14:00Z' }, said.answer.marks[0].book, map), said.answer.marks[0])
   assertEquals(t.marks[0], { ...said.request.marks[0], note: null, made: '2026-12-28T14:01:00.000Z' })
   assertEquals(Object.keys(said.answer).sort(), ['atril', 'done', 'known', 'library', 'marks', 'more', 'pace', 'places', 'since', 'states', 'summary', 'update', 'words'])
-  assertEquals(Object.keys(said.answer.summary), Object.keys(summaryOf({ books: [], device: [], hours: [], late: [], all: [] }, now.getTime(), -180)))
+  assertEquals(Object.keys(said.answer.summary), Object.keys(summaryOf({ books: [], device: [], hours: [], rows: [], all: [] }, now.getTime(), -180)))
   assertEquals(readPackage(said.answer.update), said.answer.update)
 })
 

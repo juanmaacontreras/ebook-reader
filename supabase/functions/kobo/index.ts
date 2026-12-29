@@ -28,7 +28,7 @@
 // writes in one go; a device's own lookups are cached in the instance.
 
 import {
-  colorOf, CONTRACT, counts, elsewhere, fractionOf, highlightFrom, lastMonday, type Left, markFor, PACE_DAYS, type Package, paceOf, readPackage, readTalk, type Since,
+  colorOf, CONTRACT, counts, elsewhere, fractionOf, highlightFrom, thisMonday, type Left, markFor, PACE_DAYS, type Package, paceOf, readPackage, readTalk, type Since,
   type Summary, summaryOf, wordsKept, type Stated,
 } from './addon.ts'
 import {
@@ -618,17 +618,16 @@ async function words(dev: Device) {
 
 // The summary of the reading. The sessions come added up by hour (a view of supabase/schema.sql): a Kobo reports every minute or so, a row each.
 async function summary(dev: Device, zone: number): Promise<Summary> {
-  const now = Date.now(), week = now - 7 * 864e5, mine = `user_id=eq.${dev.user_id}`, iso = (t: number) => q(new Date(t).toISOString())
-  const hours = 'reading_hours?select=book_id,hour,seconds,pace_words,pace_seconds'
-  const [books, device, recent, late] = await Promise.all([
-    rest<Rows>(`books?select=id,title,author,status,finished_at&${mine}&status=in.(reading,finished)`),
+  const now = Date.now(), mine = `user_id=eq.${dev.user_id}`, hours = 'reading_hours?select=book_id,hour,seconds'
+  const [books, device, recent, rows] = await Promise.all([
+    rest<Rows>(`books?select=id,title,author,status,finished_at&${mine}`),
     rest<Rows>(`kobo_books?select=book_id,kid,minutes:state->Statistics->SpentReadingMinutes&device_id=eq.${dev.id}`),
-    rest<Rows>(`${hours}&${mine}&hour=gte.${iso(lastMonday(now, zone))}`),
-    rest<Rows>(`reading_sessions?select=seconds&${mine}&started_at=gte.${iso(week - week % 36e5)}&started_at=lt.${iso(week)}`),
+    rest<Rows>(`${hours}&${mine}&hour=gte.${q(new Date(thisMonday(now, zone)).toISOString())}`),
+    rest<Rows>(`reading_sessions?select=book_id,title,kind,device_kind,started_at,ended_at,seconds&${mine}&seconds=gt.0&order=started_at.desc&limit=400`),       // a long afternoon on the Kobo is a few hundred
   ])
   const open = books.filter(b => b.status === 'reading').map(b => b.id)
   const all = open.length ? await rest<Rows>(`${hours}&${mine}&book_id=in.(${open.join(',')})`) : []
-  return summaryOf({ books, device, hours: recent, late, all } as Parameters<typeof summaryOf>[0], now, zone)
+  return summaryOf({ books, device, hours: recent, rows, all } as Parameters<typeof summaryOf>[0], now, zone)
 }
 
 // Where this Kobo left its books: everyone's place from now on, when it counts (addon.ts). The rest are told where they are.

@@ -23,7 +23,7 @@ async function addBook(name: string) {
 const mine = (Deno.env.get('BOOKS') ?? 'luz,muestra').split(',')
 for (const b of mine) await addBook(b)
 const first = IDS[mine[0]]
-fake.add('reading_sessions', { id: 's1', user_id: USER, book_id: first, kind: 'read', device: 'movil', device_kind: 'phone', started_at: new Date(Date.now() - 864e5).toISOString(), ended_at: new Date().toISOString(), seconds: 3000, words: 9000, pace_words: 9000, pace_seconds: 2700, updated_at: new Date().toISOString() })
+fake.add('reading_sessions', { id: 's1', user_id: USER, book_id: first, kind: 'read', device: 'movil', device_kind: 'phone', started_at: new Date(Date.now() - 864e5).toISOString(), ended_at: new Date(Date.now() - 864e5 + 3e6).toISOString(), seconds: 3000, words: 9000, pace_words: 9000, pace_seconds: 2700, updated_at: new Date().toISOString() })
 for (const w of (Deno.env.get('WORDS') ?? '').split(',').filter(Boolean)) fake.add('highlights', { id: crypto.randomUUID(), user_id: USER, book_id: first, text: w, chapter: 'Capítulo 5', color: 'blue', deleted: false, updated_at: new Date().toISOString() })
 if (Deno.env.get('HISTORY')) {
   const now = new Date(), at = (ago: number, hour: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago, Math.floor(hour), hour % 1 * 60)

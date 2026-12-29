@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QSet>
+#include "../atril/count.h"
 #include "../atril/pace.h"
 #include "../atril/talk.h"
 #include "../nickel/letters.h"
@@ -121,4 +122,5 @@ private:
     bool ready, touched, moved, away; int atFile, atPage, trip; Way spot; QString turnedAt, offered; ui::Act arriving;       // ready: its page is there; touched: he turned a page since the book was opened or the Kobo woke up; moved: since its place was last noted; away: the way back is to where one was here, before going where another device was; atFile, atPage: the page that shows, spot: where it begins, turnedAt: since when; offered: the place that was offered; arriving: what to do once at the place read elsewhere
     QList<Coming> found; bool keeping; QVariantMap keptUpTo; QStringList keptOf; bool keepMore, keptHere, marksDue, naming; int rounds; QHash<QString, int> nameless;       // keeping: they are being found and written; the rest, what to note once they are all there
     atril::Pace pace; QSharedPointer<Words> chapter;       // how fast he reads, by the text of the chapter that is open
+    atril::Sitting sat;                                    // this time with the open book
 };

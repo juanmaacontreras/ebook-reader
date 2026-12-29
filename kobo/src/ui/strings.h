@@ -60,26 +60,17 @@ inline QString chapter(const QString &number) { return QString::fromUtf8("Capít
 inline QString pageOf(const QString &chapter, int n) { return chapter + QString::fromUtf8(", página ") + number(n); }
 
 // the summary
-SAY(summary, "Resumen") SAY(noReading, "Todavía no hay lecturas") SAY(noReadingText, "Se completa a medida que leés, cuando el Kobo se conecta con Atril.")
+SAY(summary, "Resumen") SAY(today, "Hoy") SAY(lastSitting, "Última sesión") SAY(thisWeek, "Esta semana") SAY(noReading, "Todavía no hay lecturas") SAY(noReadingText, "Se completa a medida que leés, cuando el Kobo se conecta con Atril.")
 inline QString exactly(int min) { return min < 60 ? QString("%1 min").arg(min) : min % 60 ? QString("%1 h %2 min").arg(min / 60).arg(min % 60) : QString("%1 h").arg(min / 60); }
-inline QString day(const QDate &d, const QDate &today) {
-    static const char *const MONTHS[] = { "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre" };
-    int away = int(today.daysTo(d)); if (away >= -1 && away <= 1) return QString::fromUtf8(away < 0 ? "ayer" : away ? "mañana" : "hoy");
-    return QString("el %1 de %2").arg(d.day()).arg(MONTHS[d.month() - 1]) + (qAbs(away) > 330 ? QString(" de %1").arg(d.year()) : QString());
+// "Hoy, de 22:41 a 23:27", "Domingo, de…"; from a week on, "20 de diciembre, de…"
+inline QString sat(const QDateTime &from, const QDateTime &to, const QDate &today) {
+    static const char *const DAYS[] = { "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo" }, *const MONTHS[] = { "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre" };
+    QDate d = from.date(); int ago = int(d.daysTo(today)); QString day = ago <= 0 ? "Hoy" : ago == 1 ? "Ayer" : ago < 7 ? QString::fromUtf8(DAYS[d.dayOfWeek() - 1]) : QString("%1 de %2").arg(d.day()).arg(MONTHS[d.month() - 1]);
+    return day + ", de " + from.toString("H:mm") + " a " + to.toString("H:mm");
 }
-// "20 h leídas desde el 2 de diciembre", "45 min leídos hoy"
-inline QString readSince(int min, const QDate &since, const QDate &today) {
-    bool hours = min >= 180 || min % 60 == 0; bool one = min == (hours ? 60 : 1);
-    QString s = duration(min) + QString::fromUtf8(hours ? " leída" : " leído") + (one ? "" : "s"); return !since.isValid() ? s : s + (since == today ? QString(" hoy") : " desde " + day(since, today));
-}
-inline QString paceOf(int n) { return number(n) + " palabras por minuto"; }
-inline QString ends(const QDate &d, const QDate &today) { return QString::fromUtf8("Lo terminás ") + day(d, today); }
-// Under the week's time, line by line; `before`: last week's minutes up to the same moment, -1 if there is nothing to compare with.
-inline QStringList thisWeek(int min, int before) {
-    if (before < 0 || (!min && !before)) return QStringList("esta semana");
-    return QStringList("esta semana,") << (min == before ? QStringList("igual que la anterior") : QStringList(exactly(qAbs(min - before)) + (min > before ? QString::fromUtf8(" más") : QString(" menos"))) << "que la anterior");
-}
-inline QString finishedBooks(int n) { return QString::fromUtf8(n == 1 ? "libro terminado este año" : "libros terminados este año"); }
+// "20 h leídas", "45 min leídos"
+inline QString readSoFar(int min) { bool hours = min >= 180 || min % 60 == 0; return duration(min) + QString::fromUtf8(hours ? " leída" : " leído") + (min == (hours ? 60 : 1) ? "" : "s"); }
+inline QString finishedBooks(int n) { return n == 1 ? QString("1 libro terminado este año") : number(n) + " libros terminados este año"; }
 inline QStringList weekdays() { return QStringList() << "L" << "M" << "M" << "J" << "V" << "S" << "D"; }
 
 // settings

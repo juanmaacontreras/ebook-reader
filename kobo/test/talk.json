@@ -39,9 +39,9 @@
     "pace": { "es": 199, "en": 174 },
     "words": [{ "text": "sotavento", "book": "1d30701f-6b8c-4d2e-8f90-213141516171", "title": "Moby Dick", "chapter": "Capítulo 3" }],
     "summary": {
-      "monday": "2026-12-21", "days": [2700, 0, 3600, 1800, 0, 4200, 2400, 1500], "before": 1920,
-      "books": [{ "book": "0c2f6f0e-5a7b-4c1d-9e8f-102030405060", "seconds": 72000, "first": "2026-12-02", "daily": 2880, "pace": 212 }],
-      "finished": { "count": 12, "last": [{ "book": "1d30701f-6b8c-4d2e-8f90-213141516171", "title": "Moby Dick", "author": "Herman Melville" }] },
+      "monday": "2026-12-28", "days": [1500],
+      "last": { "book": "0c2f6f0e-5a7b-4c1d-9e8f-102030405060", "title": "El conde de Montecristo", "author": "Alexandre Dumas", "from": "2026-12-28T14:00:00.000Z", "to": "2026-12-28T14:25:00.000Z", "seconds": 1500 },
+      "books": [{ "book": "0c2f6f0e-5a7b-4c1d-9e8f-102030405060", "seconds": 72000 }], "finished": { "count": 12 },
       "known": { "0c2f6f0e-5a7b-4c1d-9e8f-102030405060": 640, "1d30701f-6b8c-4d2e-8f90-213141516171": 0 }
     },
     "library": "2026-12-28T14:29:58.1+00:00||2026-12-28T14:30:00+00:00",
