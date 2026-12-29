@@ -79,14 +79,15 @@ void Panel::paintEvent(QPaintEvent *e) {
 }
 
 // The e-ink takes about half a second for greys and half of that for plain black and white: so there is no grey in the frame, and
-// it goes with the quick way of drawing, as Kobo's own buttons do. Only its edge is sent: what is inside stays as it is.
+// it goes with the quick way of drawing, as Kobo's own buttons do. All at once: Kobo's screen waits for each update to leave before
+// the next one, so its four sides sent one by one were seen arriving one by one, and everything after them was late.
 void Panel::press(const Spot &s) {
     lift(); QRect r = QRectF(s.seen.x() * SCALE, (s.seen.y() - top) * SCALE, s.seen.width() * SCALE, s.seen.height() * SCALE).toAlignedRect() & image.rect(); if (r.isEmpty()) return;
     under = image.copy(r); pressed = r; qreal line = LINE * SCALE, round = qMin(s.round * SCALE, qMin(r.width(), r.height()) / 2.), in = qMax<qreal>(round - line, 0);
     int light = 0, dark = 0; for (int x = under.width() / 4; x < under.width() * 3 / 4; x++) for (int k = 0; k < 2; k++) (qGray(under.pixel(x, k ? under.height() - 1 - line / 2 : line / 2)) > 127 ? light : dark)++;
     QPainterPath f; f.setFillRule(Qt::OddEvenFill); f.addRoundedRect(r, round, round); f.addRoundedRect(QRectF(r).adjusted(line, line, -line, -line), in, in);
-    QPainter(&image).fillPath(f, light >= dark ? Qt::black : Qt::white); int edge = std::ceil(line + .3 * round);
-    setAttribute(Qt::WA_KoboEpdWfModeDirect); foreach (const QRect &side, (QRegion(r) - r.adjusted(edge, edge, -edge, -edge)).rects()) repaint(side); setAttribute(Qt::WA_KoboEpdWfModeDirect, false);
+    QPainter(&image).fillPath(f, light >= dark ? Qt::black : Qt::white);
+    setAttribute(Qt::WA_KoboEpdWfModeDirect); repaint(r); setAttribute(Qt::WA_KoboEpdWfModeDirect, false);
 }
 void Panel::lift() {
     if (stays) { killTimer(stays); stays = 0; }

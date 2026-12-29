@@ -56,7 +56,7 @@ cd client && ATRIL_JOB=$PWD/../job.json node node_modules/vitest/vitest.mjs run 
 
 ## What it can't tell
 
-E-ink (its ghosts), the battery, the real speed (it is a faster processor), the light and the cable's storage.
+E-ink (its ghosts, and its time: each update waits for the one before, so count them with `eink`), the battery, the real speed (it is a faster processor), the light and the cable's storage.
 
 ## Whose is what
 

@@ -67,7 +67,8 @@ For later: 34 (touching a name tells who that is, up to where he read).
 - **Drawing**: `ui/` knows nothing of Nickel. Screens are functions over a `Canvas` in design units (536 × 724, two pixels
   each); `Panel` shows one, compares it with what was there and gives e-ink only the parts that changed.
 - **Under the finger** (version 7): a frame around what is touched, at once (`Panel::press`), in plain black or white because that is
-  what e-ink draws quickly (`WA_KoboEpdWfModeDirect`, waveform 1, DU); only its four sides are sent. Each `Canvas::tap` says the shape it
+  what e-ink draws quickly (`WA_KoboEpdWfModeDirect`, waveform 1, DU), in one update: before each one Kobo's screen waits for the
+  one before to leave (`KoboScreenMTK::doBlit`), so version 7, which sent its four sides apart, was slow at every touch. Each `Canvas::tap` says the shape it
   goes around: for a book, its cover, also in the card. It goes with the next drawing, or when the finger leaves without doing anything.
 - **A book opens at once** (version 7): on closing it, or sleeping in it, its page is kept as a picture (`lastpage.cc`, `.adds/atril/pages`,
   the last 6 books, some 100 KB each). Touched, the picture shows while Kobo loads the real page under it (`where == PAGE`); then one takes
