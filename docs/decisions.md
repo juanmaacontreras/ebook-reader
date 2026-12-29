@@ -498,3 +498,6 @@
   ("no me gusta cuando toco el libro para leer se pone todo en negro"): **option B**, a frame, over A. And for a book not around the whole
   card ("tampoco me convence que el recuadro sea en todo"): only its cover. "Sigo sintiendo que tarda… en cargar el libro": nearly all of
   it is Kobo's own loading, so the page where he left it shows meanwhile, and ours no longer waits up to 1 s for Atril.
+- **2026-12-29 — Version 8 of the Kobo's interface: the frame in one piece.** On his Kobo the frame of version 7 "va cargando de a
+  partecitas" and everything felt slower: it was four updates of the screen, and each waited for the one before. The simulator answers
+  at once, so there it couldn't be seen: what a touch costs is **how many updates it sends** (`kobo.py eink`), one for the mark.
