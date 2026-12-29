@@ -66,6 +66,9 @@ For later: 34 (touching a name tells who that is, up to where he read).
   `uninstall` (take it out), `starts`, `crash`, `log` (only if the file exists: made by hand to look into something).
 - **Drawing**: `ui/` knows nothing of Nickel. Screens are functions over a `Canvas` in design units (536 × 724, two pixels
   each); `Panel` shows one, compares it with what was there and gives e-ink only the parts that changed.
+- **Under the finger** (version 5): what is touched turns black at once, as Kobo's own buttons do (`Panel::press`), in plain black and
+  white because that is what e-ink draws quickly (`WA_KoboEpdWfModeDirect`, waveform 1, DU). Each `Canvas::tap` says the shape that turns.
+  The mark goes with the next drawing, or when the finger leaves without doing anything; a book that opens keeps it until its page.
 - **Signals** are heard without moc (`nickel::listen`). Some come from Nickel's other threads: they are heard a moment later
   in the one that draws, without arguments. Anything started in them directly (a timer) never fires.
 - **Words**: positions are Atril's KEPUB `koboSpan` ids, `kobo.<sentence>.<piece>`; `words.cc` reads the chapter's text from the

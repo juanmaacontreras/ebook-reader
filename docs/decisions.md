@@ -484,3 +484,7 @@
 - **2026-12-28 — Version 4: a book has one name.** "El nombre del libro no coincide con el de Atril": the Kobo said "El conde de
   Montecristo (13/20) (Spanish Edition)", as inside the file, and Atril the name he gave it. Ours now shows Atril's, and a new one
   arrives by itself.
+- **2026-12-29 — The Kobo answers the finger at once.** Juanma: "siento que el kobo tarda en reaccionar cuando toco algo, excepto el
+  pasar página". Measured in the simulator: our screens asked for their drawing 15-75 ms after the finger left, like a page turn,
+  but showed nothing while it was down; Kobo's own mark what is touched 15 ms after it lands. Now ours do too: **option A**, it turns
+  black (over B, a frame around it, which the finger hides). He left the choice to Claude ("como te parezca, confío en vos").
