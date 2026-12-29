@@ -35,6 +35,7 @@ struct Spot {               // something that can be touched
     QRectF at;              // in design units, from the screen's corner
     Act act; Slide slide;
     qreal from, length;     // Drag: the track
+    QRectF seen; qreal round;  // Tap: what turns black under the finger, and its corners
 };
 
 class Canvas {
@@ -65,7 +66,8 @@ public:
 
     static int fitting(const QString &text, const Type &type, qreal w, int lines);         // how many of its letters go in that many lines, up to the end of a word
 
-    void tap(qreal x, qreal y, qreal w, qreal h, const Act &act);
+    void tap(qreal x, qreal y, qreal w, qreal h, const Act &act, const QRectF &seen, qreal round);         // `seen`: the thing itself, that a finger may miss by a little
+    void tap(qreal x, qreal y, qreal w, qreal h, const Act &act, qreal round = 16) { tap(x, y, w, h, act, QRectF(x, y, w, h), round); }
     void hold(qreal x, qreal y, qreal w, qreal h, const Act &act);
     void drag(qreal x, qreal y, qreal w, qreal h, qreal from, qreal length, const Slide &slide);
 

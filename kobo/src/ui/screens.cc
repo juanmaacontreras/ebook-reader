@@ -14,7 +14,7 @@ static qreal mid(qreal from, qreal room, qreal size) { return from + (room - siz
 static qreal midIcon(qreal from, qreal room, qreal size) { return std::floor(mid(from, room, size) + .5); }
 
 static void iconButton(Canvas &c, const char *icon, qreal x, qreal y, const Act &act, Ink ink = Soft, qreal size = 27) {
-    c.icon(icon, midIcon(x, 56, size), midIcon(y, 56, size), size, ink); c.tap(x, y, 56, 56, act);
+    c.icon(icon, midIcon(x, 56, size), midIcon(y, 56, size), size, ink); c.tap(x, y, 56, 56, act, QRectF(x + 4, y + 4, 48, 48), 14);
 }
 
 static void battery(Canvas &c, qreal x, qreal y, int percent) {
@@ -30,7 +30,7 @@ static void button(Canvas &c, const QString &text, qreal x, qreal y, qreal w, qr
     c.fill(x, y, w, h, main ? Accent : Card, h / 2);
     Ink ink = main ? OnAccent : Text; qreal n = qMin(inside(text, icon), w - 24), at = mid(x, w, n);
     if (*icon) { c.icon(icon, at, mid(y, h, 22), 22, ink); at += 32; n -= 32; }
-    c.line(text, BUTTON, at, y, n + 1, h, ink); c.tap(x, y, w, h, act);
+    c.line(text, BUTTON, at, y, n + 1, h, ink); c.tap(x, y, w, h, act, h / 2);
 }
 // Two buttons side by side across a sheet, the second wider.
 static void pair(Canvas &c, qreal y, const QString &a, const char *ai, const Act &onA, const QString &b, const char *bi, const Act &onB, bool quietB, qreal more) {
@@ -48,7 +48,7 @@ static void segments(Canvas &c, qreal x, qreal y, qreal w, const QStringList &op
             qreal size = i ? 21 : 22, n = Canvas::width(options[i], t) + size + 10, l = mid(at, each, n);
             c.icon(icons[i], l, mid(y + 5, 50, size), size, ink); c.line(options[i], t, l + size + 10, y + 5, each, 50, ink);
         } else c.line(options[i], t, at, y + 5, each, 50, ink, Center);
-        if (set) c.tap(at, y + 2, each, 56, [set, i]() { set(i); });
+        if (set) c.tap(at, y + 2, each, 56, [set, i]() { set(i); }, QRectF(at, y + 5, each, 50), 13);
     }
 }
 
@@ -63,17 +63,18 @@ static void slider(Canvas &c, qreal x, qreal y, qreal w, qreal at, const Slide &
     if (slide) c.drag(x - 18, y, w + 36, 56, x, w, slide);
 }
 static void toggle(Canvas &c, qreal x, qreal y, bool on, const Act &act) {
-    c.fill(x, y, 64, 38, on ? Accent : Track, 19); c.circle(on ? x + 45 : x + 19, y + 19, 14, on ? OnAccent : Soft); c.tap(x - 8, y - 9, 80, 56, act);
+    c.fill(x, y, 64, 38, on ? Accent : Track, 19); c.circle(on ? x + 45 : x + 19, y + 19, 14, on ? OnAccent : Soft); c.tap(x - 8, y - 9, 80, 56, act, QRectF(x, y, 64, 38), 19);
 }
 
 // The edge of what comes up from the bottom, and the paper under it.
 static void sheet(Canvas &c, qreal top) { c.fill(-2, top, 540, HEIGHT - top + 40, Text, 28); c.fill(0, top + 2, 536, HEIGHT - top + 40, Paper, 26); }
 
-static void coverAt(Canvas &c, const Book &b, const Covers &covers, qreal x, qreal y, qreal w, qreal h, bool low) {
+// Returns where it is: a picture may be smaller than its place.
+static QRectF coverAt(Canvas &c, const Book &b, const Covers &covers, qreal x, qreal y, qreal w, qreal h, bool low) {
     QImage im = covers ? covers(b, qRound(w), qRound(h)) : QImage(); qreal k = c.scale;
     if (!im.isNull()) {
         qreal iw = im.width() / k, ih = im.height() / k; x = mid(x, w, iw); y = low ? y + h - ih : mid(y, h, ih);
-        c.picture(im, x, y, 6); c.frame(x, y, iw, ih, Track, 1, 6); return;
+        c.picture(im, x, y, 6); c.frame(x, y, iw, ih, Track, 1, 6); return QRectF(x, y, iw, ih);
     }
     qreal s = w / 96;                          // no picture: its title and its author, as on a spine
     h = qMin(h, 144 * s); c.fill(x, y, w, h, Card, 6); c.frame(x, y, w, h, Track, 1, 6);
@@ -85,6 +86,7 @@ static void coverAt(Canvas &c, const Book &b, const Covers &covers, qreal x, qre
         qreal tall = Canvas::measure(c.look, [&, p](Canvas &m) { return m.text(who, by, 0, 0, w - 20 * s, Muted, Left, false, lines); });
         c.text(b.author, by, x + 10 * s, y + h - 11 * s - tall, w - 20 * s, Muted, Left, false, lines);
     }
+    return QRectF(x, y, w, h);
 }
 
 void status(Canvas &c, const Status &s, const Act &summary, const Act &settings) {
@@ -107,8 +109,8 @@ void pager(Canvas &c, int page, int pages, const std::function<void(int)> &go) {
     if (page < pages) c.after = [go, page]() { go(page + 1); };
     QString s = say::of(page, pages); qreal w = Canvas::width(s, FIGURE), x = mid(0, WIDTH, w);
     c.line(s, FIGURE, x, 662, w + 1, 56, Muted);
-    if (page > 1) { c.icon("back", x - 50, 678, 24, Muted); c.tap(x - 106, 656, 106, 68, [go, page]() { go(page - 1); }); }
-    if (page < pages) { c.icon("forward", x + w + 26, 678, 24, Muted); c.tap(x + w, 656, 106, 68, [go, page]() { go(page + 1); }); }
+    if (page > 1) { c.icon("back", x - 50, 678, 24, Muted); c.tap(x - 106, 656, 106, 68, [go, page]() { go(page - 1); }, QRectF(x - 62, 666, 48, 48), 14); }
+    if (page < pages) { c.icon("forward", x + w + 26, 678, 24, Muted); c.tap(x + w, 656, 106, 68, [go, page]() { go(page + 1); }, QRectF(x + w + 14, 666, 48, 48), 14); }
 }
 
 // --- the library -----------------------------------------------------------------------------------------------------
@@ -124,15 +126,17 @@ static void card(Canvas &c, const Home &h) {
     c.line(b.pages ? say::of(qMax(b.page, 1), b.pages) : QString("%1 %").arg(qRound(b.read * 100)), CAPTION, 188, 237.9, 298 - w - 12, 22.1, Soft);
 }
 
-static void shelf(Canvas &c, const Home &h, qreal top, qreal pitch, int rows) {
+static QVector<QRectF> shelf(Canvas &c, const Home &h, qreal top, qreal pitch, int rows) {
+    QVector<QRectF> covers;
     for (int i = 0; i < h.shelf.size() && i < rows * 4; i++) {
         const Book &b = h.shelf[i]; qreal x = 28 + 128 * (i % 4), y = top + pitch * (i / 4);
-        coverAt(c, b, h.cover, x, y, 96, 144, true);
+        covers << coverAt(c, b, h.cover, x, y, 96, 144, true);
         if (h.notice && i / 4 == rows - 1) continue;             // a notice covers this row's lines
         if (b.fresh) c.line(say::fresh(), Type(700, 16), x, y + 153, 96, 16, Text);
         else if (b.state == Finished) c.line(say::states()[Finished], Type(400, 16), x, y + 153, 110, 16, Muted);
         else progress(c, x, y + 153, 96, b.read);
     }
+    return covers;
 }
 
 void home(Canvas &c, const Home &h) {
@@ -140,13 +144,13 @@ void home(Canvas &c, const Home &h) {
     if (!h.card && h.shelf.isEmpty()) return;
     qreal top, pitch; int rows;
     if (h.page == 1 && h.card) { card(c, h); top = 304; pitch = 184; rows = 2; } else { top = 68; pitch = 194; rows = 3; }
-    shelf(c, h, top, pitch, rows);
+    QVector<QRectF> covers = shelf(c, h, top, pitch, rows);
     if (!h.notice) pager(c, h.page, h.pages, h.go);
     // What can be touched: a book opens; held, its state comes up.
-    if (h.page == 1 && h.card) { Book b = *h.card; std::function<void(const Book &)> open = h.open, hold = h.hold; c.tap(28, 60, 480, 220, [open, b]() { open(b); }); c.hold(28, 60, 480, 220, [hold, b]() { hold(b); }); }
+    if (h.page == 1 && h.card) { Book b = *h.card; std::function<void(const Book &)> open = h.open, hold = h.hold; c.tap(28, 60, 480, 220, [open, b]() { open(b); }, 24); c.hold(28, 60, 480, 220, [hold, b]() { hold(b); }); }
     for (int i = 0; i < h.shelf.size() && i < rows * 4; i++) {
         Book b = h.shelf[i]; std::function<void(const Book &)> open = h.open, hold = h.hold; qreal x = 28 + 128 * (i % 4) - 14, y = top + pitch * (i / 4) - 6;
-        c.tap(x, y, 124, 180, [open, b]() { open(b); }); c.hold(x, y, 124, 180, [hold, b]() { hold(b); });
+        c.tap(x, y, 124, 180, [open, b]() { open(b); }, covers[i], 6); c.hold(x, y, 124, 180, [hold, b]() { hold(b); });
     }
 }
 
@@ -178,7 +182,7 @@ qreal barBottom(Canvas &c, const Bar &b) {
     sheet(c, top);
     if (b.backTo) {
         c.fill(28, top + 18, 480, 56, Card, 28); c.icon("undo", 50, top + 35, 22, Text); c.line(say::backTo(b.backTo), BUTTON, 84, top + 18, 400, 56, Text);
-        c.tap(28, top + 18, 480, 56, b.returnTo);
+        c.tap(28, top + 18, 480, 56, b.returnTo, 28);
     }
     c.line(b.chapter, Type(700, 19.5, -.3), 28, y, 480, 25.35, Text);
     slider(c, 28, y + 25.35, 480, b.at, b.move);
@@ -323,7 +327,7 @@ struct Board {
         qreal w = span * KEY + (span - 1) * 5;
         c.fill(x, y, w, 52, ground, 11);
         if (*icon) c.icon(icon, mid(x, w, 27), mid(y, 52, 27), 27, ink); else c.line(text, t, x, y, w, 52, ink, Center);
-        c.tap(x - 2.5, y - 4, w + 5, 60, act); x += span * STEP;
+        c.tap(x - 2.5, y - 4, w + 5, 60, act, QRectF(x, y, w, 52), 11); x += span * STEP;
         if (x > 520) { x = 12; y += 60; }
     }
     void letters(const QString &row) {
@@ -363,7 +367,7 @@ void password(Canvas &c, const QString &network, const QString &text, const QStr
 }
 
 void results(Canvas &c, const Results &r) {
-    field(c, 14, 437, "search", r.query, false, 370); c.tap(28, 14, 437, 60, r.edit); iconButton(c, "close", 467, 16, r.close);
+    field(c, 14, 437, "search", r.query, false, 370); c.tap(28, 14, 437, 60, r.edit, 18); iconButton(c, "close", 467, 16, r.close);
     std::function<void(bool)> scope = r.scope; segments(c, 28, 88, 480, QStringList() << say::soFar() << say::wholeBook(), r.all, [scope](int i) { scope(i == 1); });
     if (!r.none.isEmpty()) { c.line(r.none, Type(400, 19), 28, 178, 480, 24.7, Muted); return; }
     for (int i = 0; i < r.found.size() && i < Results::ROWS; i++) {
@@ -376,7 +380,7 @@ void results(Canvas &c, const Results &r) {
         Type t(400, 17.5), b(700, 17.5); QVector<Span> s; s << Span(f.before, t, Soft) << Span(f.hit, b, Soft) << Span(f.after, t, Soft);
         c.line(s, left, at + 31, 508 - left, 22.75);
         if (!last) c.fill(28, y + 96, 480, 2, Card);
-        std::function<void(int)> open = r.open; c.tap(14, y, 508, 98, [open, i]() { open(i); });
+        std::function<void(int)> open = r.open; c.tap(14, y, 508, 98, [open, i]() { open(i); }, QRectF(14, y + 1, 508, 94), 16);
     }
     pager(c, r.page, r.pages, r.go);
 }
@@ -410,9 +414,9 @@ void settings(Canvas &c, const Settings &s) {
     if (lines == 3) { c.line(say::warmth(), LABEL, 87, row, 80, 66, Text); slider(c, 173, row + 5, 315, s.warmth, s.setWarmth, Card); }
     y += 16 + 66 * lines + 16; segments(c, 28, y, 480, say::themes(), s.theme, s.setTheme, ICONS); y += 76;
     c.fill(28, y, 480, 148, Card, 24); row = y + 8;
-    rowIcon(c, "wifi", row); qreal w = c.line(s.network, Type(400, 18), 160, row, 296, 66, Muted, Right); c.line(say::wifi(), LABEL, 87, row, 456 - w - 87 - 14, 66, Text); rowForward(c, row); c.tap(28, row - 8, 480, 74, s.wifi); row += 66;
-    rowIcon(c, "update", row); c.line(s.sync, Type(400, 18), 160, row, 328, 66, Muted, Right); c.line(say::atril(), LABEL, 87, row, 70, 66, Text); c.tap(28, row, 480, 74, s.syncNow);
-    y += 164; c.fill(28, y, 480, 82, Card, 24); rowIcon(c, "undo", y + 8); c.line(say::stock(), LABEL, 87, y + 8, 360, 66, Text); rowForward(c, y + 8); c.tap(28, y, 480, 82, s.stock);
+    rowIcon(c, "wifi", row); qreal w = c.line(s.network, Type(400, 18), 160, row, 296, 66, Muted, Right); c.line(say::wifi(), LABEL, 87, row, 456 - w - 87 - 14, 66, Text); rowForward(c, row); c.tap(28, row - 8, 480, 74, s.wifi, QRectF(34, row + 2, 468, 62), 18); row += 66;
+    rowIcon(c, "update", row); c.line(s.sync, Type(400, 18), 160, row, 328, 66, Muted, Right); c.line(say::atril(), LABEL, 87, row, 70, 66, Text); c.tap(28, row, 480, 74, s.syncNow, QRectF(34, row + 2, 468, 62), 18);
+    y += 164; c.fill(28, y, 480, 82, Card, 24); rowIcon(c, "undo", y + 8); c.line(say::stock(), LABEL, 87, y + 8, 360, 66, Text); rowForward(c, y + 8); c.tap(28, y, 480, 82, s.stock, 24);
     c.line(s.about, CAPTION, 28, 675.9, 480, 22.1, Muted, Center);
 }
 
@@ -422,7 +426,7 @@ static void networkRow(Canvas &c, const Network &n, qreal y, const std::function
     qreal right = 448; if (n.locked) { c.icon("lock", 428, y + 23, 20, Muted); right = 414; }
     QString note = n.connected && n.note.isEmpty() ? say::connected() : n.note;
     if (!note.isEmpty()) right -= c.line(note, Type(400, 18), 200, y, right - 200, 66, Soft, Right) + 14;
-    c.line(n.name, LABEL, 48, y, right - 48, 66, Text); Network copy = n; c.tap(28, y, 480, 66, [join, copy]() { join(copy); });
+    c.line(n.name, LABEL, 48, y, right - 48, 66, Text); Network copy = n; c.tap(28, y, 480, 66, [join, copy]() { join(copy); }, QRectF(34, y + 2, 468, 62), 18);
 }
 void wifi(Canvas &c, const Wifi &w) {
     header(c, say::wifi(), w.back); toggle(c, 444, 21, w.on, w.toggle);
@@ -449,7 +453,7 @@ void summary(Canvas &c, const Summary &s) {
     header(c, say::summary(), s.back); qreal y = 80;
     if (s.book) {
         QImage im = s.cover ? s.cover(*s.book, 96, 148) : QImage(); qreal tall = im.isNull() ? 144 : std::floor(im.height() / c.scale), lines = Canvas::measure(c.look, [&s](Canvas &m) { return aboutBook(m, s, 0); }), h = qMax(tall, lines) + 36;
-        c.fill(28, y, 480, h, Card, 24); coverAt(c, *s.book, s.cover, 46, mid(y, h, tall), 96, tall, false); aboutBook(c, s, mid(y, h, lines)); if (s.open) c.tap(28, y, 480, h, s.open);
+        c.fill(28, y, 480, h, Card, 24); coverAt(c, *s.book, s.cover, 46, mid(y, h, tall), 96, tall, false); aboutBook(c, s, mid(y, h, lines)); if (s.open) c.tap(28, y, 480, h, s.open, 24);
         y += h + 16;
     }
     // The week, day by day: today's in the accent, a line where nothing was read, nothing on the days to come.

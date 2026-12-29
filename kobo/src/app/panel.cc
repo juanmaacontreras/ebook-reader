@@ -11,16 +11,17 @@ ui::Look Panel::look = LIGHT;
 std::function<QImage()> Panel::page;
 static const qreal SCALE = 2;
 static const int HOLD = 500;                   // ms
+static const int STAYS = 6000;                 // ms: what was touched stays marked while it does its work (a book that opens), and this at most
 static const qreal NEAR = 10;                  // units: a finger that misses by this still counts
 
-Panel::Panel(QWidget *window) : QWidget(window), lets(false), height(0), top(0), lid(0), down(false), used(false), dragging(false), pulling(false), apart(0), timer(0) {
+Panel::Panel(QWidget *window) : QWidget(window), lets(false), height(0), top(0), lid(0), down(false), used(false), dragging(false), pulling(false), apart(0), timer(0), stays(0) {
     setAttribute(Qt::WA_OpaquePaintEvent); setAttribute(Qt::WA_NoSystemBackground); setAttribute(Qt::WA_AcceptTouchEvents);
     setFocusPolicy(Qt::NoFocus); hide();
 }
 
 void Panel::show(const Screen &s, const Sheet &over) { lets = false; screen = s; sheet = over; height = 0; redraw(); }
 void Panel::showTop(const Screen &s, qreal h) { screen = s; sheet = Sheet(); height = h; redraw(); }
-void Panel::putAway() { lets = false; screen = Screen(); sheet = Sheet(); outside = Act(); stretch = 0; spots.clear(); image = QImage(); down = false; hide(); }
+void Panel::putAway() { lets = false; screen = Screen(); sheet = Sheet(); outside = Act(); stretch = 0; spots.clear(); image = QImage(); pressed = QRect(); down = false; hide(); }
 
 // What changed between two images of the same size: bands of rows, each as wide as its change.
 static QRegion changed(const QImage &a, const QImage &b) {
@@ -64,7 +65,7 @@ void Panel::redraw(bool flash) {
         spots = c.spots; before = c.before; after = c.after;
     }
     bool moved = area != geometry() || isHidden(); QRegion r = !moved && image.size() == im.size() ? changed(image, im) : QRegion(QRect(QPoint(), area.size()));
-    image = im; top = area.top() / SCALE;
+    image = im; pressed = QRect(); top = area.top() / SCALE;            // the finger's mark, if any, is one more thing that changed
     if (moved) { setGeometry(area); QWidget::show(); raise(); }
     if (r.isEmpty() && !flash) return;
     if (!flash) { update(r); return; }
@@ -75,6 +76,22 @@ void Panel::redraw(bool flash) {
 void Panel::paintEvent(QPaintEvent *e) {
     QPainter p(this); foreach (const QRect &r, e->region().rects()) p.drawImage(r.topLeft(), image, r);
 }
+
+// The e-ink takes about half a second for greys and half of that for plain black and white: so there is no grey in the mark,
+// and it goes with the quick way of drawing, as Kobo's own buttons do.
+void Panel::press(const Spot &s) {
+    lift(); QRect r = QRectF(s.seen.x() * SCALE, (s.seen.y() - top) * SCALE, s.seen.width() * SCALE, s.seen.height() * SCALE).toAlignedRect() & image.rect(); if (r.isEmpty()) return;
+    under = image.copy(r); pressed = r; QImage mark = under;
+    for (int y = 0; y < mark.height(); y++) { QRgb *p = (QRgb *)mark.scanLine(y); for (int x = 0; x < mark.width(); x++) p[x] = qGray(p[x]) > 127 ? qRgb(0, 0, 0) : qRgb(255, 255, 255); }
+    { QPainter p(&image); QBrush b(mark); b.setTransform(QTransform::fromTranslate(r.x(), r.y())); QPainterPath round; round.addRoundedRect(r, s.round * SCALE, s.round * SCALE); p.fillPath(round, b); }
+    setAttribute(Qt::WA_KoboEpdWfModeDirect); repaint(r); setAttribute(Qt::WA_KoboEpdWfModeDirect, false);
+}
+void Panel::lift() {
+    if (stays) { killTimer(stays); stays = 0; }
+    if (pressed.isNull()) return;
+    QRect r = pressed; pressed = QRect(); QPainter(&image).drawImage(r.topLeft(), under); update(r);
+}
+QImage Panel::shot() const { if (pressed.isNull()) return image; QImage im = image; QPainter(&im).drawImage(pressed.topLeft(), under); return im; }
 
 const Spot *Panel::find(const QPointF &at, Spot::Kind kind) const {
     const Spot *best = 0; qreal far = NEAR;
@@ -93,6 +110,7 @@ void Panel::begin(const QPointF &at) {
     down = true; used = dragging = false; from = at;
     if (const Spot *s = find(at, Spot::Drag)) { held = *s; dragging = true; last.start(); Slide f = held.slide; f(along(held, at), false); return; }
     if (find(at, Spot::Hold)) { if (timer) killTimer(timer); timer = startTimer(HOLD); }
+    if (const Spot *s = find(at, Spot::Tap)) if (s->act) press(*s);
 }
 void Panel::move(const QPointF &at) {
     if (!down) return;
@@ -103,15 +121,17 @@ void Panel::end(const QPointF &at) {
     if (!down) return;
     down = false; if (timer) { killTimer(timer); timer = 0; }
     if (dragging) { dragging = false; Slide f = held.slide; f(along(held, at), true); return; }
-    if (used) return;
+    if (used) { lift(); return; }
     QPointF d = at - from;
-    if (qAbs(d.x()) > 60 && qAbs(d.x()) > 2 * qAbs(d.y())) { Act f = d.x() > 0 ? before : after; if (f) f(); return; }
-    if (d.y() > 60 && sheet && outside) { Act f = outside; f(); return; }        // a sheet swept down
+    if (qAbs(d.x()) > 60 && qAbs(d.x()) > 2 * qAbs(d.y())) { Act f = d.x() > 0 ? before : after; if (f) f(); lift(); return; }
+    if (d.y() > 60 && sheet && outside) { Act f = outside; f(); lift(); return; }        // a sheet swept down
     const Spot *a = find(from, Spot::Tap), *b = find(at, Spot::Tap);
-    if (a && a == b) { Act f = a->act; f(); }
-    else if (!a && !b && sheet && screen && outside && from.y() < lid) { Act f = outside; f(); }
+    if (a && a == b) { Act f = a->act; f(); if (!pressed.isNull()) { if (stays) killTimer(stays); stays = startTimer(STAYS); } return; }
+    lift();
+    if (!a && !b && sheet && screen && outside && from.y() < lid) { Act f = outside; f(); }
 }
 void Panel::timerEvent(QTimerEvent *e) {
+    if (e->timerId() == stays) { lift(); return; }
     if (e->timerId() != timer) return;
     killTimer(timer); timer = 0;
     if (const Spot *s = down ? find(from, Spot::Hold) : 0) { used = true; Act f = s->act; f(); }
@@ -137,7 +157,7 @@ bool Panel::event(QEvent *e) {
         if (e->type() == QEvent::TouchBegin) begin(at); else if (e->type() == QEvent::TouchUpdate) move(at); else end(at);
         return true;
     }
-    case QEvent::TouchCancel: down = false; if (timer) { killTimer(timer); timer = 0; } return true;
+    case QEvent::TouchCancel: down = false; lift(); if (timer) { killTimer(timer); timer = 0; } return true;
     default: return QWidget::event(e);
     }
 }

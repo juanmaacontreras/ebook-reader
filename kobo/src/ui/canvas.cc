@@ -217,9 +217,9 @@ void Canvas::picture(const QImage &image, qreal x, qreal y, qreal round) {
 
 // --- what can be touched ----------------------------------------------------------------------------------------------
 
-void Canvas::tap(qreal x, qreal y, qreal w, qreal h, const Act &act) { Spot s = { Spot::Tap, QRectF(x, y, w, h), act, Slide(), 0, 0 }; spots << s; }
-void Canvas::hold(qreal x, qreal y, qreal w, qreal h, const Act &act) { Spot s = { Spot::Hold, QRectF(x, y, w, h), act, Slide(), 0, 0 }; spots << s; }
-void Canvas::drag(qreal x, qreal y, qreal w, qreal h, qreal from, qreal length, const Slide &slide) { Spot s = { Spot::Drag, QRectF(x, y, w, h), Act(), slide, from, length }; spots << s; }
+void Canvas::tap(qreal x, qreal y, qreal w, qreal h, const Act &act, const QRectF &seen, qreal round) { Spot s = { Spot::Tap, QRectF(x, y, w, h), act, Slide(), 0, 0, seen, round }; spots << s; }
+void Canvas::hold(qreal x, qreal y, qreal w, qreal h, const Act &act) { Spot s = { Spot::Hold, QRectF(x, y, w, h), act, Slide(), 0, 0, QRectF(), 0 }; spots << s; }
+void Canvas::drag(qreal x, qreal y, qreal w, qreal h, qreal from, qreal length, const Slide &slide) { Spot s = { Spot::Drag, QRectF(x, y, w, h), Act(), slide, from, length, QRectF(), 0 }; spots << s; }
 
 qreal Canvas::measure(const Look &look, const std::function<qreal(Canvas &)> &draw) { Canvas c(0, look); return draw(c); }
 
