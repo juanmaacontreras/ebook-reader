@@ -6,7 +6,7 @@ vi.mock('../src/data/files', () => ({ local: {} }))
 vi.mock('../src/data/store', () => ({ books: { all: async () => [{ id: 'b', language: 'es', status: 'to_read' }] }, highlights: { all: async () => [] }, positions: {} }))
 vi.mock('../src/data/sync', () => ({ syncSoon: () => {} }))
 
-const { langPace, loadStats } = await import('../src/data/stats')
+const { langPace, loadStats, sittings } = await import('../src/data/stats')
 import type { ReadingSession } from '../src/data/types'
 
 const NOW = new Date('2026-10-22T12:00:00').getTime()
@@ -70,4 +70,19 @@ describe('loadStats', () => {
     expect(st.perBook[0]).toMatchObject({ seconds: 1800, wpm: 220 })
     expect(st.pace.read[0].now).toBe(220)
   })
+})
+
+describe('sittings', () => {
+  const at = (min: number, minutes: number, more: Partial<ReadingSession> = {}): ReadingSession => ({ ...s(0, minutes, 200), device_kind: 'ereader',
+    started_at: new Date(NOW + min * 60_000).toISOString(), ended_at: new Date(NOW + (min + minutes) * 60_000).toISOString(), ...more })
+  const brief = (rows: ReadingSession[]) => sittings(rows).map(x => [x.device, (x.start.getTime() - NOW) / 60_000, (x.end.getTime() - NOW) / 60_000, x.seconds / 60])
+
+  it('joins what the Kobo told in many rows, newest first', () => {
+    expect(brief([at(12, 3), at(0, 1), at(1, 10), at(40, 5)])).toEqual([['ereader', 40, 45, 5], ['ereader', 0, 15, 14]])
+  })
+  it('keeps apart another book, another device and paper, and leaves out what lasted seconds', () => {
+    expect(brief([at(0, 10), at(10, 5, { device_kind: 'phone' }), at(16, 0.5, { book_id: 'c' }), at(20, 30, { device_kind: 'paper', book_id: null, title: 'Los escarabajos' })]))
+      .toEqual([['paper', 20, 50, 30], ['phone', 10, 15, 5], ['ereader', 0, 10, 10]])
+  })
+  it('ignores the rows that carry only a speed', () => expect(brief([at(0, 10), at(2, 5, { seconds: 0 })])).toEqual([['ereader', 0, 10, 10]]))
 })

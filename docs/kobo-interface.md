@@ -33,7 +33,7 @@ The numbers are the ones of the design sheets he approved; the code's comments u
 | 29 start over? | for a finished book |
 | 30 Kobo's interface | the way back, at the end of the settings; "Atril" in Kobo's "Más" returns |
 | 31-33 | empty library; off; no battery |
-| 35 summary (option C) | the book being read and when it ends, the week by days, the year's finished books; also without Wi-Fi |
+| 35 summary (option A, 2026-12-29) | today and the last sitting, the week by days, the book being read (time so far, time left) and how many were finished this year; also without Wi-Fi |
 
 Left out on purpose: Kobo's store, bookmarks, collections, Wikipedia, browser, PIN, rotation, pinching the letters.
 For later: 34 (touching a name tells who that is, up to where he read).
@@ -118,13 +118,14 @@ Version 1 sent `book`, `here`, `seen` and got one `place`; without `places` in t
   keeps coming from Kobo's reports. Where there are timed pages, the app no longer works out a speed from those reports.
 - **Summary**: the function adds up the sessions through the view `reading_hours`; `client/tests/kobo-summary.test.ts` checks that every
   number is the app's. `src/atril/count.h` adds what this Kobo read since (`known` = the minutes it had already told), so it is
-  right offline and on another day. The book's pace counts timed pages only: it may be missing until 10 minutes were read with this interface.
+  right offline and on another day. The last sitting is timed here too (`Sitting`, page by page, by the app's rule: 5 minutes without a
+  page aren't counted, 10 begin another), so it is there the moment the book is closed; the one Atril tells wins only if it began later.
 - **Versions**: the release `kobo` always has the last `KoboRoot.tgz` and its `kobo.json` (number, words, size, sha256). The add-on asks through the
   function, checks the file whole, leaves it as `.kobo/KoboRoot.tgz` and restarts: Kobo installs it. CI fails if
   the interface changed without a new number. What is new, in 28 letters at most: that is what fits in its line (tested).
 
 What it remembers, in `atril.json`: `places` (not told yet), `left` (the last page shown of each book), `elsewhere` (where it goes on),
-`seen`, `since`, `known`; `states` (chosen here, not told yet); `sent` (marks, by 8 letters), `theirs` (those of the other devices, by book), `gone`, `read`; `pace`, `summary`, `words…`, `library`, `update…`, `theme…`.
+`seen`, `since`, `known`; `states` (chosen here, not told yet); `sent` (marks, by 8 letters), `theirs` (those of the other devices, by book), `gone`, `read`; `pace`, `summary`, `sat` (the last sitting here), `words…`, `library`, `update…`, `theme…`.
 
 ## Nickel, as learnt (4.46.23852)
 

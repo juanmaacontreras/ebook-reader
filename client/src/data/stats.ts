@@ -45,7 +45,8 @@ export interface Stats {
   goal: number | null
   pace: { read: LangPace[]; listen: number | null }  // words per minute; read per language, most read first; listen at the current rate
   rate: number
-  left: { book: Book; read: number | null; listen: number | null }[]  // seconds
+  reading: { book: Book; seconds: number; fraction: number; left: number | null }[]  // the open ones, last read first; seconds so far and to the end (listening, with no reading speed yet)
+  sittings: Sitting[]                         // newest first
   hours: number[]                             // seconds per hour of day
   devices: [DeviceKind, number][]             // seconds, most used first
   perBook: BookStats[]
@@ -118,19 +119,17 @@ export async function loadStats(): Promise<Stats> {
   const rate = (await kv.get<number>('rate')) ?? 1
   const at1x = wpm(listen)
   const p = { read, listen: at1x ? Math.round(at1x * rate) : null }
-  const left: Stats['left'] = []
-  for (const b of lib.filter(b => b.status === 'reading')) {
-    const words = await wordsLeft(b)
-    if (words == null) continue
-    const r = habitual(b)
-    left.push({ book: b, read: r ? words / r * 60 : null, listen: p.listen ? words / p.listen * 60 : null })
+  const reading: Stats['reading'] = []
+  for (const { book, seconds } of perBook.filter(x => x.book.status === 'reading')) {
+    const words = await wordsLeft(book), pace = habitual(book) ?? p.listen
+    reading.push({ book, seconds, fraction: (await positions.get(book.id))?.fraction ?? 0, left: words !== null && pace ? words / pace * 60 : null })
   }
 
   return {
     empty: all.length === 0,
     sessions: all, daily, finished,
     goal: (await kv.get<number>('yearGoal')) ?? null,
-    pace: p, rate, left, hours,
+    pace: p, rate, reading, sittings: sittings(all), hours,
     devices: [...devices].sort((a, b) => b[1] - a[1]),
     perBook,
   }
@@ -223,13 +222,8 @@ function sum(st: Stats, from: Date, to: Date): Split {
   return out
 }
 
-/** This period so far, and the previous one up to the same point. */
-export function periodTotals(st: Stats, p: Period): { now: Split; before: Split } {
-  const from = startOf(p)
-  const now = new Date()
-  const prevFrom = shift(p, from, -1)
-  return { now: sum(st, from, now), before: sum(st, prevFrom, new Date(prevFrom.getTime() + (now.getTime() - from.getTime()))) }
-}
+/** This period so far. */
+export const periodTotal = (st: Stats, p: Period): Split => sum(st, startOf(p), new Date())
 
 const WEEKDAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
@@ -252,4 +246,24 @@ export function periodBuckets(st: Stats, p: Period): Bucket[] {
       title: fmtDate(d), current: k === today })
   }
   return out
+}
+
+// ---- Sittings -----------------------------------------------------------------
+
+/** One time sitting down with a book. The app writes a row for each; a Kobo, one every minute or so.
+ *  The Kobo's summary says the last one by the same rule (supabase/functions/kobo/addon.ts, `lastSitting`). */
+export interface Sitting { book: string | null; title: string | null; kind: 'read' | 'listen'; device: DeviceKind | null; start: Date; end: Date; seconds: number }
+const SAME_SITTING = 10 * 60_000     // a longer break starts another one, as in data/sessions.ts
+const LEAST_SITTING = 60             // seconds: less is a book opened to look at something
+
+export function sittings(rows: ReadingSession[]): Sitting[] {
+  const out: Sitting[] = []
+  for (const r of rows.filter(r => r.seconds > 0).sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at))) {
+    const start = new Date(r.started_at), end = new Date(Math.max(Date.parse(r.ended_at) || 0, start.getTime() + r.seconds * 1000)), last = out.at(-1), title = r.title ?? null
+    if (last && last.book === r.book_id && last.title === title && last.kind === r.kind && last.device === r.device_kind && start.getTime() - last.end.getTime() <= SAME_SITTING) {
+      last.seconds += r.seconds
+      if (end > last.end) last.end = end
+    } else out.push({ book: r.book_id, title, kind: r.kind, device: r.device_kind, start, end, seconds: r.seconds })
+  }
+  return out.filter(x => x.seconds >= LEAST_SITTING).reverse()
 }

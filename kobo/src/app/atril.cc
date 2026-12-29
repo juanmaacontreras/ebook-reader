@@ -357,7 +357,7 @@ int App::paceIn(const QString &language) const { return store::get("pace").toMap
 // A page was turned. Where it begins is asked once it is drawn, not to make it wait.
 void App::timePage() {
     if (!atril::isBook(bookId)) return;
-    static Stopwatch clock; if (!clock.isValid()) clock.start();
+    sat.page(bookId, QDateTime::currentDateTime()); static Stopwatch clock; if (!clock.isValid()) clock.start();
     qint64 now = clock.elapsed(); QWidget *in = book;
     later(this, 400, [this, now, in]() {
         if (book != in || rest != Awake) return;
@@ -370,6 +370,10 @@ void App::timePage() {
 
 // The book is closed or the Kobo goes to sleep: what was timed waits here for the Wi-Fi.
 void App::keepPace() {
+    if (sat.book == bookId) {
+        sat.stops(QDateTime::currentDateTime()); foreach (const ui::Book &b, books) if (b.id == bookId) { sat.title = b.title; sat.author = b.author; }
+        if (sat.counts()) store::set("sat", sat.kept());
+    }
     pace.lose(); if (pace.words <= 0 || pace.seconds() <= 0 || !atril::isBook(bookId)) return;
     QDateTime now = QDateTime::currentDateTime(); QVariantMap r; r["id"] = QUuid::createUuid().toString().mid(1, 36); r["book"] = bookId; r["to"] = stamp(now); r["from"] = stamp(now.addMSecs(pace.from - pace.to)); r["words"] = pace.words; r["seconds"] = pace.seconds();
     QVariantList l = store::get("read").toList(); l << QVariant(r); store::set("read", l.mid(qMax(0, l.size() - 200))); pace.begin(paceIn(contents.language));

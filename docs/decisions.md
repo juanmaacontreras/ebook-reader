@@ -488,3 +488,9 @@
   pasar página". Measured in the simulator: our screens asked for their drawing 15-75 ms after the finger left, like a page turn,
   but showed nothing while it was down; Kobo's own mark what is touched 15 ms after it lands. Now ours do too: **option A**, it turns
   black (over B, a frame around it, which the finger hides). He left the choice to Claude ("como te parezca, confío en vos").
+- **2026-12-29 — "Resumen" begins with today and the last sitting**, in the app and on the Kobo (its version 6): he ended up opening
+  Bitácora to see them. **Option A**, over a diary of sittings (B; it is behind "Ver todas") and one switch for every period (C).
+  - No "más que la semana pasada" ("no me motiva ni nada") nor any other comparison of time.
+  - No date for the end of a book ("prefiero que no diga fecha"): how long he has read it, and how long is left.
+  - **A printed book counts too**: he times it in Bitácora, and it comes back from there ("si lo leo en físico yo cuento el tiempo, pero
+    nunca se visualiza en ningún lado"). And both talk every minute, not every 15 ("tarda un montón"). See docs/bitacora.md.

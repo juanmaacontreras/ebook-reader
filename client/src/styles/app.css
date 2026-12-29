@@ -380,11 +380,8 @@ mark.q { background:color-mix(in srgb, var(--paused) 30%, transparent); color:in
 .rate { height:38px; border-radius:12px; border:none; background:var(--surface2); color:var(--ink); font-size:13px; font-weight:800; cursor:pointer; }
 
 /* ===== Stats ("Resumen") =====================================================
-   Two series everywhere: read (blue) and listened (orange), a CVD-safe pair
-   checked against the card color in both themes. */
-:root { --c-read:#4A75AE; --c-listen:#C77A3A; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --c-read:#6A95D6; --c-listen:#C47E42; } }
-:root[data-theme="dark"] { --c-read:#6A95D6; --c-listen:#C47E42; }
+   Two series everywhere: read (the accent) and listened (the same, softer). */
+.stats, .sittings { --c-read:var(--indigo); --c-listen:color-mix(in srgb, var(--indigo) 45%, var(--surface2)); }
 .stats { max-width:1000px; }
 .stats .hd { gap:12px; }
 .sgrid { display:grid; grid-template-columns:1fr; gap:12px; margin-top:16px; }
@@ -439,6 +436,17 @@ mark.q { background:color-mix(in srgb, var(--paused) 30%, transparent); color:in
 .lrow .mid { flex:1; min-width:0; }
 .lrow .bt { font-size:14.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .lrow .ba { font-size:12.5px; color:var(--muted); margin-top:2px; }
+.lrow.still { cursor:default; }
+.lrow .track { margin-top:8px; }
+.lrow .ends { display:flex; justify-content:space-between; gap:10px; margin-top:7px; }
+.lrow .rt { font-size:14.5px; font-weight:800; white-space:nowrap; }
+.lasthd { display:flex; justify-content:space-between; align-items:baseline; margin-top:16px; padding-top:14px; border-top:1px solid var(--line); }
+.lasthd b { font-size:15px; font-weight:800; letter-spacing:-.2px; }
+.lasthd + .lrow { border-top:none; padding-bottom:0; }
+.dayhd { display:flex; justify-content:space-between; font-size:13px; font-weight:700; color:var(--muted); margin-top:16px; }
+.dayhd:first-child { margin-top:0; }
+.dayhd b { color:var(--ink); }
+.dayhd + .lrow { border-top:none; }
 .peak { font-size:13px; color:var(--inkSoft); font-weight:600; margin-bottom:10px; }
 .hours { display:flex; align-items:flex-end; gap:2px; height:90px; }
 .hcol { flex:1; height:100%; display:flex; align-items:flex-end; }

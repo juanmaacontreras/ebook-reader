@@ -75,8 +75,8 @@ function byHour(rows: Row[]): Row[] {
   const out = new Map<string, Row>()
   for (const r of rows) {
     const hour = r.started_at.slice(0, 13) + ':00:00+00:00', key = [r.user_id, r.book_id, hour].join()
-    const h = out.get(key) ?? { user_id: r.user_id, book_id: r.book_id, hour, seconds: 0, pace_words: 0, pace_seconds: 0 }
-    h.seconds += r.seconds; if (r.kind === 'read') { h.pace_words += r.pace_words; h.pace_seconds += r.pace_seconds }
+    const h = out.get(key) ?? { user_id: r.user_id, book_id: r.book_id, hour, seconds: 0 }
+    h.seconds += r.seconds
     out.set(key, h)
   }
   return [...out.values()]

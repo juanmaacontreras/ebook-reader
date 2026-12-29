@@ -76,15 +76,15 @@ static Wifi networks() {
 static Ask question(const QString &q, const QString &t, const QString &yes) { Ask a; a.question = q; a.text = t; a.no = say::cancel(); a.yes = yes; return a; }
 
 static Summary reading() {
-    static Book b; b = first(); static const int WEEK[] = { 52, 38, 70, 45, 0, 85, 50 }; const QDate today(2026, 12, 28); Summary s; s.book = &b; s.cover = cover; s.back = s.open = tap();
-    s.about << say::readSince(20 * 60, QDate(2026, 12, 2), today) << say::paceOf(212); s.ends = say::ends(QDate(2027, 1, 22), today); for (int i = 0; i < 7; i++) s.days << WEEK[i] * 60;
-    s.today = 6; s.week = say::exactly(340); s.against = say::thisWeek(340, 270); s.finished = 12; s.last = library().mid(1, 6); return s;
+    static Book b; b = first(); b.minutes = 20 * 60; static const int WEEK[] = { 52, 38, 70, 45, 64, 0, 0 }; const QDate today(2026, 12, 18); Summary s; s.book = &b; s.last = b; s.cover = cover; s.back = s.open = tap();
+    s.today = say::exactly(64); s.when = say::sat(QDateTime(today, QTime(22, 41)), QDateTime(today, QTime(23, 27)), today); s.lasted = say::exactly(46); for (int i = 0; i < 7; i++) s.days << WEEK[i] * 60;
+    s.day = 4; s.week = say::exactly(269); s.read = say::readSoFar(20 * 60); s.finished = 12; return s;
 }
-// A long title, a Tuesday of much reading, a single book finished, and that one without a picture.
+// A long title, a Tuesday of much reading, a printed book that isn't in Atril, and a single one finished.
 static Summary early() {
-    static Book b; b = book("2", "Análisis Matemático II: integrales múltiples, series y ecuaciones diferenciales", "Segundo parcial", Reading, .5); const QDate today(2026, 9, 25); Summary s = reading(); s.book = &b; s.about.clear();
-    s.about << say::readSince(155, QDate(2026, 9, 24).addDays(-3), today) << say::paceOf(187); s.ends = say::ends(today.addDays(1), today); s.days = QVector<int>(7, 0); s.days[0] = 5 * 60; s.days[1] = 820 * 60;
-    s.today = 1; s.week = say::exactly(825); s.against = say::thisWeek(825, 1470); s.finished = 1; s.last.clear(); s.last << book("none", "Los tres mosqueteros", "Alexandre Dumas", Finished, 1); return s;
+    static Book b; b = book("2", "Análisis Matemático II: integrales múltiples, series y ecuaciones diferenciales", "Segundo parcial", Reading, .5); const QDate today(2026, 9, 22); Summary s = reading(); s.book = &b;
+    s.today = say::exactly(820); s.last = book("", "Los escarabajos vuelan al atardecer", "", Reading, 0); s.when = say::sat(QDateTime(today.addDays(-6), QTime(20, 41)), QDateTime(today.addDays(-6), QTime(23, 27)), today); s.lasted = say::exactly(166);
+    s.days = QVector<int>(7, 0); s.days[0] = 5 * 60; s.days[1] = 820 * 60; s.day = 1; s.week = say::exactly(825); s.read = say::readSoFar(155); s.finished = 1; return s;
 }
 
 typedef std::function<void(Canvas &, QImage &)> Draw;
@@ -137,7 +137,7 @@ static QMap<QString, Draw> all() {
     ON("33") { (void)im; message(c, "battery-charging", say::emptyBattery(), say::emptyBatteryText()); };
     ON("35") { (void)im; summary(c, reading()); };
     ON("35b") { (void)im; summary(c, early()); };
-    ON("35c") { (void)im; Summary s = reading(); s.book = 0; s.days = QVector<int>(7, 0); s.today = 0; s.week = say::exactly(0); s.against = say::thisWeek(0, 0); s.finished = 0; summary(c, s); };
+    ON("35c") { (void)im; Summary s = reading(); s.book = 0; s.lasted.clear(); s.days = QVector<int>(7, 0); s.day = 0; s.today = s.week = say::exactly(0); summary(c, s); };
     ON("35d") { (void)im; header(c, say::summary(), tap()); message(c, "chart", say::noReading(), say::noReadingText()); };
     #undef ON
     return s;

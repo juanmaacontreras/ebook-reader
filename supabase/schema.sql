@@ -158,7 +158,7 @@ create table if not exists public.reading_sessions (
   book_id uuid references public.books on delete set null,
   kind text not null check (kind in ('read', 'listen')),
   device text,
-  device_kind text,                    -- phone / tablet / pc
+  device_kind text,                    -- phone / tablet / pc / ereader / paper (timed by hand in Bitácora, docs/bitacora.md)
   started_at timestamptz not null,
   ended_at timestamptz not null,
   seconds int not null default 0,      -- active time, idle gaps left out
@@ -169,15 +169,25 @@ create table if not exists public.reading_sessions (
 -- app in the foreground): their words and time, kept apart from the totals.
 alter table public.reading_sessions add column if not exists pace_words int not null default 0;
 alter table public.reading_sessions add column if not exists pace_seconds int not null default 0;
+-- A book on paper that isn't in Atril: how Bitácora calls it.
+alter table public.reading_sessions add column if not exists title text;
 create index if not exists reading_sessions_book on public.reading_sessions (book_id);
 
 -- The same, added up by hour: for what only needs totals (the Kobo's summary, functions/kobo). A Kobo reports every
 -- minute or so while it is read, a row each. Each user sees only their own, as in the table.
-create or replace view public.reading_hours with (security_invoker = true) as
-  select user_id, book_id, date_trunc('hour', started_at) as hour, sum(seconds)::int as seconds,
-    coalesce(sum(pace_words) filter (where kind = 'read'), 0)::int as pace_words,
-    coalesce(sum(pace_seconds) filter (where kind = 'read'), 0)::int as pace_seconds
+drop view if exists public.reading_hours;
+create view public.reading_hours with (security_invoker = true) as
+  select user_id, book_id, date_trunc('hour', started_at) as hour, sum(seconds)::int as seconds
   from public.reading_sessions group by 1, 2, 3;
+
+-- What the function `bitacora` had seen of each side the last time, so that a minute without news costs nothing. Only it
+-- reads and writes it, with the service role: no policies.
+create table if not exists public.bitacora_sync (
+  user_id uuid primary key references auth.users on delete cascade,
+  sessions_at timestamptz, books_at timestamptz,        -- the newest synced_at here
+  bucket_at bigint                                      -- updated_at of the row there
+);
+alter table public.bitacora_sync enable row level security;
 
 -- What the PC is doing, so the app can show it ("PC conectada", voices).
 create table if not exists public.worker_status (

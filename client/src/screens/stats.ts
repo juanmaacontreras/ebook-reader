@@ -1,9 +1,9 @@
 // "Resumen": reading and listening stats, from the synced reading sessions
-// (data/sessions.ts) — time per period, a year calendar, finished books, pace,
-// time left per book, when and on what device, and a line per book.
+// (data/sessions.ts) — today and the last sitting first, then time per period, the
+// open books, finished ones, pace, a year calendar, when and on what device, and a line per book.
 
 import { local } from '../data/files'
-import { dayKey, fmtDate, loadStats, periodBuckets, periodTotals, setGoal, splitTotal, type Bucket, type LangPace, type Period, type Stats } from '../data/stats'
+import { dayKey, fmtDate, loadStats, periodBuckets, periodTotal, setGoal, splitTotal, type Bucket, type LangPace, type Period, type Sitting, type Split, type Stats } from '../data/stats'
 import type { Book, DeviceKind } from '../data/types'
 import { onChange } from '../data/sync'
 import { t } from '../strings'
@@ -13,8 +13,7 @@ import { icon } from '../ui/icons'
 
 const PERIODS: [Period, string][] = [['week', t.periodWeek], ['month', t.periodMonth], ['year', t.periodYear]]
 const NOW_LABEL: Record<Period, string> = { week: t.thisWeek, month: t.thisMonth, year: t.thisYear }
-const VS_LABEL: Record<Period, string> = { week: t.vsWeek, month: t.vsMonth, year: t.vsYear }
-const DEVICE_LABEL: Record<DeviceKind, string> = { phone: t.devicePhone, tablet: t.deviceTablet, pc: t.devicePc, ereader: t.deviceEreader }
+const DEVICE_LABEL: Record<DeviceKind, string> = { phone: t.devicePhone, tablet: t.deviceTablet, pc: t.devicePc, ereader: t.deviceEreader, paper: t.devicePaper }
 const rateLabel = (r: number) => `${String(r).replace('.', ',')}×`
 
 export function statsScreen(root: HTMLElement, openBook: (id: string) => void, goBack: () => void): () => void {
@@ -35,26 +34,24 @@ export function statsScreen(root: HTMLElement, openBook: (id: string) => void, g
     const rerender = () => void render()
 
     // ---- Cards ---------------------------------------------------------------
-    const delta = (p: Period) => {
-      const { now, before } = periodTotals(st, p)
-      const d = splitTotal(now) - splitTotal(before)
-      const txt = Math.abs(d) < 60 ? t.same : d > 0 ? t.moreTime(t.dur(d)) : t.lessTime(t.dur(-d))
-      return h('div.delta' + (d >= 60 ? '.up' : ''), `${txt} ${Math.abs(d) < 60 ? '' : VS_LABEL[p]}`.trim())
+    const todayCard = () => {
+      const last = st.sittings[0] as Sitting | undefined
+      return h('div.card.scard.span2',
+        h('div.eyebrow', t.today),
+        h('div.hero.num', t.dur(ofDay(st, new Date()))),
+        last ? [h('div.lasthd', h('b', t.lastSitting), h('button.linkbtn', { onclick: () => sittingsDialog(st, openBook) }, t.allSittings)),
+          sittingRow(st, last, `${dayName(last.start)}, ${hours(last)}`, openBook)] : null)
     }
-    const split = (p: Period) => {
-      const { now } = periodTotals(st, p)
-      return h('div.split',
-        h('span', h('i.sw.read'), `${t.readLabel} ${t.dur(now.read)}`),
-        h('span', h('i.sw.listen'), `${t.listenLabel} ${t.dur(now.listen)}`))
-    }
+    const split = (now: Split) => now.listen ? h('div.split',
+      h('span', h('i.sw.read'), `${t.readLabel} ${t.dur(now.read)}`),
+      h('span', h('i.sw.listen'), `${t.listenLabel} ${t.dur(now.listen)}`)) : null
     const timeCard = () => {
-      const { now } = periodTotals(st, period)
+      const now = periodTotal(st, period)
       return h('div.card.scard.span2',
         segmented(PERIODS, period, v => { period = v; rerender() }, 'small'),
         h('div.eyebrow', NOW_LABEL[period]),
         h('div.hero.num', t.dur(splitTotal(now))),
-        delta(period),
-        split(period),
+        split(now),
         bars(periodBuckets(st, period)))
     }
     const cards = {
@@ -69,15 +66,16 @@ export function statsScreen(root: HTMLElement, openBook: (id: string) => void, g
           n ? h('div.covers', st.finished.slice(0, 12).map(b => cover(b, () => openBook(b.id)))) : null)
       },
       pace: () => paceCard(st, paceLang, l => { paceLang = l; rerender() }),
-      left: () => st.left.length ? h('div.card.scard',
-        h('div.cardhd', h('b', t.timeLeft)),
-        st.left.map(x => h('div.lrow', { onclick: () => openBook(x.book.id) },
+      reading: () => st.reading.length ? h('div.card.scard.span2',
+        h('div.cardhd', h('b', t.readingNow)),
+        st.reading.map(x => h('div.lrow', { onclick: () => openBook(x.book.id) },
           cover(x.book), h('div.mid', h('div.bt', x.book.title),
-            h('div.ba', [x.read ? t.leftRead(t.dur(x.read)) : null, x.listen ? t.leftListen(t.dur(x.listen)) : null].filter(Boolean).join(' · ') || t.notEnough))))) : null,
+            h('div.track', h('div.fill', { style: `width:${Math.round(100 * x.fraction)}%` })),
+            h('div.ba.ends', h('span', x.seconds ? t.readSoFar(t.dur(x.seconds)) : ''), h('span', x.left !== null ? t.leftToRead(t.durShort(x.left)) : '')))))) : null,
       when: () => h('div.card.scard', h('div.cardhd', h('b', t.whenTitle)), hoursChart(st.hours)),
       devices: () => {
         const sum = st.devices.reduce((a, [, s]) => a + s, 0) || 1
-        return h('div.card.scard', h('div.cardhd', h('b', t.devices)),
+        return h('div.card.scard.span2', h('div.cardhd', h('b', t.devices)),
           st.devices.map(([k, s]) => h('div.drow',
             h('span.dl', DEVICE_LABEL[k]),
             h('div.dtrack', h('div.dfill', { style: `width:${Math.round(100 * s / sum)}%` })),
@@ -94,9 +92,9 @@ export function statsScreen(root: HTMLElement, openBook: (id: string) => void, g
         })),
     }
 
-    // One column of cards, two on wide screens (option A, picked 2026-10-22
-    // over KPI tiles on top and three tabs).
-    clear(body, h('div.sgrid', timeCard(), cards.calendar(), cards.finished(), cards.pace(), cards.left(), cards.when(), cards.devices(), cards.perBook()))
+    // One column of cards, two on wide screens. Today and the last sitting on top
+    // (option A, picked 2026-12-29 over a diary and one switch for every period).
+    clear(body, h('div.sgrid', todayCard(), timeCard(), cards.reading(), cards.finished(), cards.when(), cards.pace(), cards.calendar(), cards.devices(), cards.perBook()))
     const cal = body.querySelector('.cal')
     if (cal) cal.scrollLeft = cal.scrollWidth
   }
@@ -104,6 +102,41 @@ export function statsScreen(root: HTMLElement, openBook: (id: string) => void, g
   const off = onChange(changed => { if (changed.has('sessions') || changed.has('books')) void render() })
   void render()
   return () => off()
+}
+
+const ofDay = (st: Stats, d: Date) => splitTotal(st.daily.get(dayKey(d)) ?? { read: 0, listen: 0 })
+const clock = (d: Date) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
+const hours = (x: Sitting) => [t.fromTo(clock(x.start), clock(x.end)), x.device && DEVICE_LABEL[x.device]].filter(Boolean).join(' · ')
+function dayName(d: Date): string {
+  const ago = Math.round((dayStart(new Date()) - dayStart(d)) / 86400e3)
+  return ago <= 0 ? t.today : ago === 1 ? t.yesterday : ago < 7 ? t.weekday(d) : fmtDate(d)
+}
+
+function sittingRow(st: Stats, x: Sitting, when: string, openBook: (id: string) => void): HTMLElement {
+  const b = st.perBook.find(p => p.book.id === x.book)?.book, title = b?.title ?? x.title ?? ''
+  return h('div.lrow' + (b ? '' : '.still'), b ? { onclick: () => openBook(b.id) } : {},
+    b ? cover(b) : h('div.cover.mini', h('div.ph', h('b', title))),
+    h('div.mid', h('div.bt', title), h('div.ba', when)), h('div.rt.num', t.dur(x.seconds)))
+}
+
+// Every sitting, day by day; twenty days at a time.
+function sittingsDialog(st: Stats, openBook: (id: string) => void): void {
+  openDialog(t.sittings, (body, close) => {
+    const days = new Map<string, Sitting[]>()
+    for (const x of st.sittings) { const k = dayKey(x.start); days.set(k, [...(days.get(k) ?? []), x]) }
+    const all = [...days.values()], list = h('div.sittings')
+    const more = h('button.btn.small.ghost', { onclick: () => show() }, t.olderSittings)
+    let shown = 0
+    const show = () => {
+      for (const xs of all.slice(shown, shown + 20)) list.append(
+        h('div.dayhd', h('b', dayName(xs[0].start)), h('span.num', t.dur(ofDay(st, xs[0].start)))),
+        ...xs.map(x => sittingRow(st, x, hours(x).replace(/^./, c => c.toUpperCase()), id => { close(); openBook(id) })))
+      shown += 20
+      more.hidden = shown >= all.length
+    }
+    show()
+    body.append(list, h('div.dbtns', more))
+  })
 }
 
 const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()

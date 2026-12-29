@@ -38,14 +38,16 @@ export interface Position {
 }
 
 // A stretch of reading or listening on one device (stats). See supabase/schema.sql.
-// ereader: a Kobo, whose sessions come from its reading time (supabase/functions/kobo).
-export type DeviceKind = 'phone' | 'tablet' | 'pc' | 'ereader'
+// ereader: a Kobo, whose sessions come from its reading time (supabase/functions/kobo). paper: a printed book,
+// timed by hand in Bitácora (supabase/functions/bitacora).
+export type DeviceKind = 'phone' | 'tablet' | 'pc' | 'ereader' | 'paper'
 export interface ReadingSession {
   id: string
   book_id: string | null
   kind: 'read' | 'listen'
   device: string | null
   device_kind: DeviceKind | null
+  title?: string | null  // a printed book that isn't in Atril
   started_at: string
   ended_at: string
   seconds: number

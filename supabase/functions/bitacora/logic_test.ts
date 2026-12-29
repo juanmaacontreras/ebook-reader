@@ -1,6 +1,6 @@
 // deno test supabase/functions/bitacora
 import { assertEquals } from 'jsr:@std/assert@1'
-import { type BookRow, buildInbox, sameInbox, type SessionRow, since } from './logic.ts'
+import { type BookRow, buildInbox, idOf, onPaper, paperChanges, sameInbox, type SessionRow, since, type Tracker } from './logic.ts'
 
 const books: BookRow[] = [
   { id: 'b2', title: 'Fundación', author: 'Isaac Asimov', subject: null },
@@ -43,4 +43,46 @@ Deno.test('the same data gives the same inbox, in any order: nothing to write', 
 
 Deno.test('sixty days back', () => {
   assertEquals(since(new Date('2026-11-09T00:00:00Z')), '2026-09-10T00:00:00.000Z')
+})
+
+const T = (hm: string) => Date.parse(`2026-12-20T${hm}:00Z`), iso = (hm: string) => new Date(T(hm)).toISOString()
+const tracker = (sessions: Tracker['sessions']): Tracker => ({
+  categories: [{ id: 'L', name: 'Libro' }, { id: 'M', name: 'Materia' }],
+  activities: [{ id: 'fun', name: 'Fundacion (Isaac Asimov)', type: 'L' }, { id: 'otro', name: 'Los escarabajos vuelan al atardecer (María Gripe)', type: 'L' },
+    { id: 'sis', name: 'Sistemas de Comunicaciones', type: 'M' }, { id: 'ido', name: 'Fundación', type: 'L', deleted: true }],
+  sessions,
+})
+
+Deno.test('what was timed by hand under "Libro" is a book on paper', async () => {
+  const got = await onPaper(tracker([
+    { id: 'a', actId: 'fun', start: T('10:00'), end: T('10:45') },
+    { id: 'b', actId: 'otro', start: T('11:00'), end: T('11:30') },         // not in Atril: it keeps its name
+    { id: 'c', actId: 'sis', start: T('12:00'), end: T('13:00') },          // a subject is study, not a book
+    { id: 'd', actId: 'fun', start: T('14:00'), end: T('15:00'), deleted: true },
+    { id: 'atril-x', actId: 'fun', start: T('16:00'), end: T('17:00') },    // went from here
+    { id: 'e', actId: 'ido', start: T('18:00'), end: T('19:00') }, { id: 'f', actId: 'fun', start: T('20:00'), end: T('20:00') + 30_000 },
+  ]), books, [])
+  assertEquals(got, [
+    { id: await idOf('a'), book_id: 'b2', title: null, started_at: iso('10:00'), ended_at: iso('10:45'), seconds: 2700 },
+    { id: await idOf('b'), book_id: null, title: 'Los escarabajos vuelan al atardecer', started_at: iso('11:00'), ended_at: iso('11:30'), seconds: 1800 },
+  ])
+  assertEquals(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(got[0].id), true)
+})
+
+Deno.test('the stopwatch running while he read in Atril is not counted twice', async () => {
+  const hand = tracker([{ id: 'a', actId: 'fun', start: T('10:00'), end: T('11:00') }]), read = (from: string, minutes: number) => ({ started_at: iso(from), seconds: minutes * 60 })
+  const seconds = async (...r: { started_at: string; seconds: number }[]) => (await onPaper(hand, books, r)).map(p => p.seconds)
+  assertEquals(await seconds(read('10:02', 55)), [])                        // the same reading, with its edges
+  assertEquals(await seconds(read('09:30', 40)), [50 * 60])                 // only the ten minutes they share
+  assertEquals(await seconds(read('10:10', 10), read('10:15', 10)), [45 * 60])        // two that overlap are counted once
+  assertEquals(await seconds(read('11:00', 30), read('09:00', 60)), [60 * 60])
+})
+
+Deno.test('only what changed is written, and what is gone is left without time', async () => {
+  const [a, b] = await onPaper(tracker([{ id: 'a', actId: 'fun', start: T('10:00'), end: T('10:45') }, { id: 'b', actId: 'otro', start: T('11:00'), end: T('11:30') }]), books, [])
+  const stored = { ...a, started_at: '2026-12-20T10:00:00+00:00', ended_at: '2026-12-20T10:45:00+00:00' }             // as Postgres says it
+  assertEquals(paperChanges([a, b], [stored]), [b])
+  assertEquals(paperChanges([a], [stored, b]), [{ ...b, seconds: 0 }])
+  assertEquals(paperChanges([a], [stored, { ...b, seconds: 0 }]), [])
+  assertEquals(paperChanges([{ ...a, seconds: 60 }], [stored]).map(p => p.seconds), [60])
 })

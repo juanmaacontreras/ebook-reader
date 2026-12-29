@@ -194,59 +194,61 @@ export function wordsKept(rows: { book_id: string; text: string; chapter: string
 // The numbers of the app's "Resumen" (client/src/data/stats.ts) that the Kobo shows, in the reader's own days: `zone`, how
 // many minutes its clock is ahead of UTC. It keeps them and counts on by itself until the next ones (kobo/src/atril/count.cc).
 
-const MINUTE = 60_000, DAY = 1440 * MINUTE, WEEK = 7 * DAY
-const LATELY = 14                              // days that say how much is read a day
-const LEAST = 30 * 60                          // seconds of reading in them, to say when a book ends
-export const LAST_FINISHED = 6
+const MINUTE = 60_000, DAY = 1440 * MINUTE
+const SAME_SITTING = 10 * MINUTE, LEAST_SITTING = 60         // a longer break starts another one; seconds: less is a book opened to look at something
 
-export interface Hour { book_id: string | null; hour: string; seconds: number; pace_words: number; pace_seconds: number }         // the view `reading_hours`
+export interface Hour { book_id: string | null; hour: string; seconds: number }         // the view `reading_hours`
+export interface Row { book_id: string | null; title: string | null; kind: string; device_kind: string | null; started_at: string; ended_at: string; seconds: number }
 export interface Summary {
-  monday: string                               // last week's: "2026-12-21"
+  monday: string                               // this week's: "2026-12-28"
   days: number[]                               // seconds of each day, from that Monday to today
-  before: number                               // seconds of last week up to this same moment of it
-  books: { book: string; seconds: number; first: string; daily: number; pace: number }[]       // the ones being read: in all, since when, a day lately, words a minute (0: not known yet)
-  finished: { count: number; last: { book: string; title: string; author: string }[] }         // this year
+  last: { book: string; title: string; author: string; from: string; to: string; seconds: number } | null       // the last time he sat down with a book, on any device; `book` empty: it isn't in Atril
+  books: { book: string; seconds: number }[]   // the ones being read, in all
+  finished: { count: number }                  // this year
   known: Record<string, number>                // the minutes of each book that this Kobo has already told
 }
 
-/** When last week began, for that clock. */
-export function lastMonday(now: number, zone: number): number {
+/** When this week began, for that clock. */
+export function thisMonday(now: number, zone: number): number {
   const today = Math.floor((now + zone * MINUTE) / DAY)            // 1970 began on a Thursday
-  return (today - (today + 3) % 7 - 7) * DAY - zone * MINUTE
+  return (today - (today + 3) % 7) * DAY - zone * MINUTE
+}
+
+/** The last sitting, by the app's rule (client/src/data/stats.ts, `sittings`): a Kobo reports one in many rows. */
+export function lastSitting(rows: Row[]): Row | null {
+  let at: Row | null = null, last: Row | null = null, end = 0
+  for (const r of rows.filter(r => r.seconds > 0).sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at))) {
+    const start = Date.parse(r.started_at), its = Math.max(Date.parse(r.ended_at) || 0, start + r.seconds * 1000)
+    if (at && at.book_id === r.book_id && at.title === r.title && at.kind === r.kind && at.device_kind === r.device_kind && start - end <= SAME_SITTING) {
+      at.seconds += r.seconds; end = Math.max(end, its)
+    } else { at = { ...r }; end = its }
+    at.ended_at = new Date(end).toISOString()
+    if (at.seconds >= LEAST_SITTING) last = at
+  }
+  return last
 }
 
 export function summaryOf(from: {
   books: { id: string; title: string; author: string | null; status: string; finished_at: string | null }[]
   device: { book_id: string; kid: string | null; minutes: number | null }[]        // what this Kobo calls them, and what it told
-  hours: Hour[]                                // of all books, since last Monday
-  late: { seconds: number }[]                  // of last week's same hour, up to this minute
+  hours: Hour[]                                // of all books, since Monday
+  rows: Row[]                                  // the last ones
   all: Hour[]                                  // of the ones being read, since always
 }, now: number, zone: number): Summary {
-  const monday = lastMonday(now, zone), dayOf = (t: number) => Math.floor((t - monday) / DAY), today = dayOf(now)
+  const monday = thisMonday(now, zone), dayOf = (t: number) => Math.floor((t - monday) / DAY), today = dayOf(now)
   const date = (t: number) => new Date(t + zone * MINUTE).toISOString().slice(0, 10)
   const days = Array<number>(today + 1).fill(0), names = new Map(from.device.map(d => [d.book_id, d.kid ?? d.book_id])), name = (id: string) => names.get(id) ?? id
-  const thisHour = Math.floor((now - WEEK) / (60 * MINUTE)) * 60 * MINUTE
-  let before = from.late.reduce((n, r) => n + r.seconds, 0)
-  for (const h of from.hours) {
-    const t = Date.parse(h.hour), d = dayOf(t)
-    if (d >= 0) days[Math.min(d, today)] += h.seconds
-    if (d >= 0 && t < thisHour) before += h.seconds
-  }
+  for (const h of from.hours) { const d = dayOf(Date.parse(h.hour)); if (d >= 0) days[Math.min(d, today)] += h.seconds }
   const books = from.books.filter(b => b.status === 'reading').flatMap(b => {
-    const its = from.all.filter(h => h.book_id === b.id), read = its.filter(h => h.seconds > 0), first = Math.min(...read.map(h => Date.parse(h.hour)))
-    if (!read.length) return []
-    const sum = (l: Hour[], of: 'seconds' | 'pace_words' | 'pace_seconds') => l.reduce((n, h) => n + h[of], 0)
-    const lately = sum(read.filter(h => dayOf(Date.parse(h.hour)) > today - LATELY), 'seconds'), timed = sum(its, 'pace_seconds')
-    return [{
-      book: name(b.id), seconds: sum(read, 'seconds'), first: date(first), daily: lately >= LEAST ? Math.round(lately / Math.min(LATELY, today - dayOf(first) + 1)) : 0,
-      pace: timed >= PACE_SECONDS ? Math.round(sum(its, 'pace_words') / (timed / 60)) : 0,
-    }]
+    const read = from.all.filter(h => h.book_id === b.id && h.seconds > 0)
+    return read.length ? [{ book: name(b.id), seconds: read.reduce((n, h) => n + h.seconds, 0) }] : []
   })
   const year = date(now).slice(0, 4), done = from.books.filter(b => b.status === 'finished' && b.finished_at && date(Date.parse(b.finished_at)).startsWith(year))
-    .sort((a, b) => Date.parse(b.finished_at!) - Date.parse(a.finished_at!))
+  const s = lastSitting(from.rows), its = s && from.books.find(b => b.id === s.book_id)
   return {
-    monday: date(monday), days, before, books,
-    finished: { count: done.length, last: done.slice(0, LAST_FINISHED).map(b => ({ book: name(b.id), title: b.title, author: b.author ?? '' })) },
+    monday: date(monday), days,
+    last: s && { book: s.book_id ? name(s.book_id) : '', title: its?.title ?? s.title ?? '', author: its?.author ?? '', from: new Date(s.started_at).toISOString(), to: new Date(s.ended_at).toISOString(), seconds: s.seconds },
+    books, finished: { count: done.length },
     known: Object.fromEntries(from.device.map(d => [name(d.book_id), Number(d.minutes) || 0])),
   }
 }
