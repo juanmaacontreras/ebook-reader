@@ -22,8 +22,9 @@ struct Sitting {
 struct Count {                                 // in seconds
     QVector<int> days; int today, week;        // this week's, from Monday; which of them is today; all of it
     int book, finished;                        // the book's whole time; the books finished this year
+    int pace, usual;                           // words a minute, in the last hours of reading and usually; 0: not known
     Sitting last;                              // on any device
-    Count() : days(7, 0), today(0), week(0), book(0), finished(0) {}
+    Count() : days(7, 0), today(0), week(0), book(0), finished(0), pace(0), usual(0) {}
 };
 // `told`: the summary as it came, with `asked`, when (milliseconds since 1970). `own`: the minutes that this Kobo counts for each book.
 // `here`: the last sitting on this Kobo.

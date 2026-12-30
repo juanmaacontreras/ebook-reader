@@ -33,7 +33,7 @@ The numbers are the ones of the design sheets he approved; the code's comments u
 | 29 start over? | for a finished book |
 | 30 Kobo's interface | the way back, at the end of the settings; "Atril" in Kobo's "Más" returns |
 | 31-33 | empty library; off; no battery |
-| 35 summary (option A, 2026-12-29) | today and the last sitting, the week by days, the book being read (time so far, time left) and how many were finished this year; also without Wi-Fi |
+| 35 summary (option A, 2026-12-29) | today, how fast he reads now beside the usual (version 9), the last sitting, the week by days, the book being read (time so far, time left) and how many were finished this year; also without Wi-Fi |
 
 Left out on purpose: Kobo's store, bookmarks, collections, Wikipedia, browser, PIN, rotation, pinching the letters.
 For later: 34 (touching a name tells who that is, up to where he read).
@@ -125,6 +125,9 @@ Version 1 sent `book`, `here`, `seen` and got one `place`; without `places` in t
   number is the app's. `src/atril/count.h` adds what this Kobo read since (`known` = the minutes it had already told), so it is
   right offline and on another day. The last sitting is timed here too (`Sitting`, page by page, by the app's rule: 5 minutes without a
   page aren't counted, 10 begin another), so it is there the moment the book is closed; the one Atril tells wins only if it began later.
+- **How fast he reads now** (version 9, `speedOf` in `addon.ts`): the last two hours of timed reading on any device, in the language he
+  read last; beside it, the app's own number (last 30 days), by the app's rule, which the same test checks. The pages told in that very request
+  count. Offline it stays as it was last told. The pace for "Quedan…" is another one (`pace`, 90 days): it must not move with a good night.
 - **Versions**: the release `kobo` always has the last `KoboRoot.tgz` and its `kobo.json` (number, words, size, sha256). The add-on asks through the
   function, checks the file whole, leaves it as `.kobo/KoboRoot.tgz` and restarts: Kobo installs it. CI fails if
   the interface changed without a new number. What is new, in 28 letters at most: that is what fits in its line (tested).

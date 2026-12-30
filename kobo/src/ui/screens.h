@@ -117,9 +117,10 @@ void wifi(Canvas &c, const Wifi &w);
 struct Summary {
     QString today, when, lasted; Book last;    // how much today; the last sitting: when, how long (empty: none yet) and with which book
     QVector<int> days; int day; QString week;  // how much was read each day of this week; which one is today; all of it
+    int pace, usual;                           // words a minute, now and usually; 0: not known
     const Book *book; QString read; int finished;        // the one being read, if any, and for how long so far; the books finished this year
     Covers cover; Act open, back;              // open: the one being read
-    Summary() : day(0), book(0), finished(0) {}
+    Summary() : day(0), pace(0), usual(0), book(0), finished(0) {}
 };
 void summary(Canvas &c, const Summary &s);
 

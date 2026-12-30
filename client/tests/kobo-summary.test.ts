@@ -1,7 +1,7 @@
 // The Kobo's "Resumen" says what the app's says: the same sessions, added up by the function (supabase/functions/kobo/addon.ts)
 // and by the app (data/stats.ts).
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type Hour, type Row, summaryOf, thisMonday } from '../../supabase/functions/kobo/addon.ts'
+import { type Hour, type Row, summaryOf, thisMonday, type Timed } from '../../supabase/functions/kobo/addon.ts'
 import type { Book, ReadingSession } from '../src/data/types'
 
 const rows: ReadingSession[] = []
@@ -46,8 +46,19 @@ describe("the Kobo's summary", () => {
         seconds: minutes * 60, words: 0, pace_words: timed ? minutes * (180 + random(60)) : 0, pace_seconds: timed ? minutes * 60 : 0, updated_at: '',
       })
     }
+    // The Kobo's: reports one after the other with no speed of their own, and some with their pages timed.
+    for (let i = 0; i < 60; i++) {
+      let at = now - (60 + random(24 * 60 * 40)) * MIN
+      const book_id = ['a', 'b'][random(2)], timed = random(3) === 0, from = at
+      const kobo = (start: number, minutes: number, words: number, pace: number) => rows.push({
+        id: `k${rows.length}`, book_id, kind: 'read', device: 'k', device_kind: 'ereader', started_at: new Date(start).toISOString(), ended_at: new Date(start + minutes * MIN).toISOString(),
+        seconds: pace ? 0 : minutes * 60, words, pace_words: pace, pace_seconds: pace ? minutes * 60 : 0, updated_at: '',
+      })
+      for (let n = 1 + random(6); n; n--) { const minutes = 1 + random(6); kobo(at, minutes, random(8) ? minutes * (150 + random(120)) : 0, 0); at += minutes * MIN + random(3) * 60_000 }
+      if (timed) kobo(from, Math.max(1, Math.round((at - from) / MIN)), 0, Math.max(1, Math.round((at - from) / MIN)) * (190 + random(50)))
+    }
     const st = await loadStats(), since = thisMonday(now, zone), told = rows.map(r => ({ ...r, title: null })) as Row[]
-    const s = summaryOf({ books: lib, device: [], hours: byHour(rows.filter(r => Date.parse(r.started_at) >= since)), rows: told, all: byHour(rows.filter(r => r.book_id === 'a' || r.book_id === 'b')) }, now, zone)
+    const s = summaryOf({ books: lib, device: [], hours: byHour(rows.filter(r => Date.parse(r.started_at) >= since)), rows: told, all: byHour(rows.filter(r => r.book_id === 'a' || r.book_id === 'b')), timed: rows.filter(r => r.kind === 'read') as Timed[] }, now, zone)
 
     const days = periodBuckets(st, 'week')
     expect(s.days.length).toBe(1 + (new Date(now).getDay() + 6) % 7)
@@ -55,6 +66,7 @@ describe("the Kobo's summary", () => {
     expect(s.days.reduce((a, b) => a + b, 0)).toBe(splitTotal(periodTotal(st, 'week')))
     expect(s.finished.count).toBe(st.finished.length)
     for (const id of ['a', 'b']) expect(s.books.find(b => b.book === id)!.seconds).toBe(st.reading.find(p => p.book.id === id)!.seconds)
+    expect(s.pace!.usual).toBe(st.pace.read[0].now)
     const last = st.sittings[0]
     expect(s.last).toMatchObject({ book: last.book ?? '', from: last.start.toISOString(), to: last.end.toISOString(), seconds: last.seconds })
   })

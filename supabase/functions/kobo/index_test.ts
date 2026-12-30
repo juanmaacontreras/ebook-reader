@@ -136,6 +136,10 @@ Deno.test('the summary comes when it is asked for, with what this Kobo has told'
   const phone = rows('reading_sessions').filter(r => r.device !== TAG && r.user_id === USER).reduce((n, r) => n + r.seconds, 0) / 60        // from the test above
   assertEquals([s.days.reduce((a: number, b: number) => a + b, 0) / 60, s.known, s.finished], [36 + phone, { [BOOK]: 36 }, { count: 1 }])
   assertEquals([s.last.book, s.last.to], [BOOK, T(46)])
+  // The speed counts the pages told in the same request, once.
+  const pages = { id: id(62), book: BOOK, from: T(41), to: T(46), words: 2000, seconds: 300 }, speed = (words: number, seconds: number) => Math.round(words / (seconds / 60))
+  assertEquals(s.pace, { now: speed(3000, 900), usual: speed(3000, 900) })
+  for (let i = 0; i < 2; i++) assertEquals((await talk({ zone: -180, read: [pages] })).body.summary.pace, { now: speed(5000, 1200), usual: speed(5000, 1200) })
   assertEquals([s.books.length, s.books[0].book, s.books[0].seconds / 60], [1, BOOK, 36 + phone])
   // Were it to fail, the rest goes on.
   const table = fake.table.bind(fake); fake.table = name => { if (name === 'reading_sessions') throw new Error('gone'); return table(name) }

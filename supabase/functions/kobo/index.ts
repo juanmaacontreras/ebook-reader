@@ -29,7 +29,7 @@
 
 import {
   colorOf, CONTRACT, counts, elsewhere, fractionOf, highlightFrom, thisMonday, type Left, markFor, PACE_DAYS, type Package, paceOf, readPackage, readTalk, type Since,
-  type Summary, summaryOf, wordsKept, type Stated,
+  type Summary, summaryOf, type Timed, wordsKept, type Stated,
 } from './addon.ts'
 import {
   type AtrilBook, type AtrilPosition, deviceTime, entitlement, type KepubMap, type KoboState, type Manifest,
@@ -617,17 +617,20 @@ async function words(dev: Device) {
 }
 
 // The summary of the reading. The sessions come added up by hour (a view of supabase/schema.sql): a Kobo reports every minute or so, a row each.
-async function summary(dev: Device, zone: number): Promise<Summary> {
+// `read`: the pages it tells now, which aren't written yet.
+async function summary(dev: Device, zone: number, read: (Timed & { id: string })[]): Promise<Summary> {
   const now = Date.now(), mine = `user_id=eq.${dev.user_id}`, hours = 'reading_hours?select=book_id,hour,seconds'
-  const [books, device, recent, rows] = await Promise.all([
-    rest<Rows>(`books?select=id,title,author,status,finished_at&${mine}`),
+  const [books, device, recent, rows, timed] = await Promise.all([
+    rest<Rows>(`books?select=id,title,author,language,status,finished_at&${mine}`),
     rest<Rows>(`kobo_books?select=book_id,kid,minutes:state->Statistics->SpentReadingMinutes&device_id=eq.${dev.id}`),
     rest<Rows>(`${hours}&${mine}&hour=gte.${q(new Date(thisMonday(now, zone)).toISOString())}`),
     rest<Rows>(`reading_sessions?select=book_id,title,kind,device_kind,started_at,ended_at,seconds&${mine}&seconds=gt.0&order=started_at.desc&limit=400`),       // a long afternoon on the Kobo is a few hundred
+    rest<(Timed & { id: string })[]>(`reading_sessions?select=id,book_id,device,device_kind,started_at,ended_at,seconds,words,pace_words,pace_seconds&${mine}&kind=eq.read&or=(pace_seconds.gt.0,device_kind.eq.ereader)&started_at=gt.${q(new Date(now - PACE_DAYS * 864e5).toISOString())}&order=started_at.desc&limit=1000`),
   ])
   const open = books.filter(b => b.status === 'reading').map(b => b.id)
   const all = open.length ? await rest<Rows>(`${hours}&${mine}&book_id=in.(${open.join(',')})`) : []
-  return summaryOf({ books, device, hours: recent, rows, all } as Parameters<typeof summaryOf>[0], now, zone)
+  const had = new Set(timed.map(r => r.id))
+  return summaryOf({ books, device, hours: recent, rows, all, timed: [...timed, ...read.filter(r => !had.has(r.id))] } as Parameters<typeof summaryOf>[0], now, zone)
 }
 
 // Where this Kobo left its books: everyone's place from now on, when it counts (addon.ts). The rest are told where they are.
@@ -710,6 +713,14 @@ async function talk(req: Request, dev: Device): Promise<Routed> {
   const named = [...new Set([said.book, ...said.marks.map(m => m.book), ...said.read.map(r => r.book), ...left.map(p => p.book), ...said.states.map(s => s.book), ...said.fresh].filter((id): id is string => !!id))]
   const ours = new Map((await Promise.all(named.map(async id => [id, await bookId(dev, id)] as const))).filter((x): x is [string, string] => !!x[1]))
   const ids = [...new Set(ours.values())].filter(id => UUID.test(id)), open = said.book ? ours.get(said.book) ?? null : null
+  // Pages timed one by one: rows with a pace and no time of their own (the time comes in the Kobo's reports, putState).
+  const reading = said.read.flatMap(r => {
+    const id = ours.get(r.book)
+    return id ? [{
+      id: r.id, user_id: dev.user_id, book_id: id, kind: 'read', device: dev.tag, device_kind: 'ereader', started_at: r.from, ended_at: r.to,
+      seconds: 0, words: 0, pace_words: r.words, pace_seconds: r.seconds, updated_at: r.to,
+    }] : []
+  })
   const [books, places, moved, turned, map, pace, kept, sum, news] = await Promise.all([
     ids.length ? rest<Row[]>(`books?select=id,sha256,status,finished_at,updated_at&user_id=eq.${dev.user_id}&kepub_path=not.is.null&id=in.(${ids.join(',')})`) : [],
     positionsOf(dev, [...new Set([open, ...left.map(p => ours.get(p.book))])].filter((id): id is string => !!id && UUID.test(id))),
@@ -720,7 +731,7 @@ async function talk(req: Request, dev: Device): Promise<Routed> {
     open ? kepubMap(dev.user_id, open) : null,
     paces(dev),
     said.words ? words(dev) : undefined,
-    said.zone === null ? undefined : summary(dev, said.zone).catch(e => { console.error('kobo: summary', e); return null }),       // the rest never waits for it to work
+    said.zone === null ? undefined : summary(dev, said.zone, reading).catch(e => { console.error('kobo: summary', e); return null }),       // the rest never waits for it to work
     // What the Kobo's own sync would bring: a book or a state changed, one that left; for version 1, also a place read elsewhere.
     Promise.all([last('books', dev, '&kepub_path=not.is.null'), last('deleted_books', dev), ...(said.places ? [] : [last('positions', dev, `&device=neq.${q(dev.tag)}`)])]),
   ])
@@ -764,15 +775,8 @@ async function talk(req: Request, dev: Device): Promise<Routed> {
     done.push(...said.gone.map(g => g.id))
   }
 
-  // Pages timed one by one: rows with a pace and no time of their own (the time comes in the Kobo's reports, putState).
-  const timed = said.read.flatMap(r => {
-    done.push(r.id)
-    const id = ours.get(r.book)
-    return id ? [{
-      id: r.id, user_id: dev.user_id, book_id: id, kind: 'read', device: dev.tag, device_kind: 'ereader', started_at: r.from, ended_at: r.to,
-      seconds: 0, words: 0, pace_words: r.words, pace_seconds: r.seconds, updated_at: r.to,
-    }] : []
-  })
+  done.push(...said.read.map(r => r.id))
+  const timed = reading.filter(r => have.has(r.book_id))
   if (timed.length) writes.push(rest('reading_sessions?on_conflict=id', { method: 'POST', prefer: 'resolution=ignore-duplicates', body: JSON.stringify(timed) }))
   // What it says first, what it is told after: a mark it took away doesn't come back.
   const [[took, chosen]] = await Promise.all([taking, ...writes])
