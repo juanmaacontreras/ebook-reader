@@ -28,6 +28,8 @@ export interface BookStats {
 export interface LangPace {
   lang: string
   now: number | null
+  lately: number | null                       // in the last two hours of reading, as on the Kobo; null while there aren't two
+  days: number                                // what `now` covers
   before: number | null
   beforeKind: 'months3' | 'start'
   series: { start: Date; wpm: number; minutes: number }[]
@@ -59,6 +61,7 @@ const PACE_MIN_SECONDS = 10 * 60     // a speed needs at least this much clean r
 const POINT_MIN_SECONDS = 20 * 60    // a week (or month) in the chart too
 const SESSION_MIN_SECONDS = 5 * 60   // a session counted for the usual range
 const SPREAD_MIN_SESSIONS = 8
+const LATELY_SECONDS = 2 * 3600      // why two hours: docs/decisions.md, 2026-12-30
 
 export async function loadStats(): Promise<Stats> {
   const lib = await books.all()
@@ -176,7 +179,14 @@ export function langPace(lang: string, ss: ReadingSession[], now = Date.now()): 
     .sort((a, b) => a.start.getTime() - b.start.getTime())
     .slice(monthly ? -24 : -26)
     .map(b => ({ start: b.start, wpm: Math.round(b.w / (b.s / 60)), minutes: Math.round(b.s / 60) }))
-  return { lang, now: current, before, beforeKind, series, monthly, basis, spread, devices }
+  let words = 0, seconds = 0
+  for (const s of recent(90).sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))) {
+    const part = Math.min(s.pace_seconds, LATELY_SECONDS - seconds)      // of the one that doesn't fit whole, its share
+    words += s.pace_words * part / s.pace_seconds; seconds += part
+    if (seconds >= LATELY_SECONDS) break
+  }
+  const lately = seconds >= LATELY_SECONDS ? Math.round(words / (seconds / 60)) : null
+  return { lang, now: current, lately, days, before, beforeKind, series, monthly, basis, spread, devices }
 }
 
 export const setGoal = (n: number | null) => kv.set('yearGoal', n)

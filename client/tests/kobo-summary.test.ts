@@ -66,7 +66,7 @@ describe("the Kobo's summary", () => {
     expect(s.days.reduce((a, b) => a + b, 0)).toBe(splitTotal(periodTotal(st, 'week')))
     expect(s.finished.count).toBe(st.finished.length)
     for (const id of ['a', 'b']) expect(s.books.find(b => b.book === id)!.seconds).toBe(st.reading.find(p => p.book.id === id)!.seconds)
-    expect(s.pace!.usual).toBe(st.pace.read[0].now)
+    expect(s.pace).toEqual({ now: st.pace.read[0].lately, usual: st.pace.read[0].now })
     const last = st.sittings[0]
     expect(s.last).toMatchObject({ book: last.book ?? '', from: last.start.toISOString(), to: last.end.toISOString(), seconds: last.seconds })
   })

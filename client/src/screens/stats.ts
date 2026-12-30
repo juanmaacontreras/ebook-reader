@@ -165,7 +165,7 @@ function bars(buckets: Bucket[]): HTMLElement {
       h('span.lbl', b.label)))))
 }
 
-// Reading speed: the current number, where it usually falls and how much
+// Reading speed: now and usually (option B, picked 2026-12-30 over the first beside "Hoy"), where it usually falls and how much
 // reading is behind it, how it compares with before, its evolution (one point
 // per week, or per month after half a year) and the speed on each device.
 // A line on a steady scale over the usual range (option A, picked 2026-11-15
@@ -181,7 +181,11 @@ function paceCard(st: Stats, lang: string | null, setLang: (l: string) => void):
   if (!p || !p.now) return h('div.card.scard.span2', head, h('div.pempty', t.notEnoughPace), listen)
   const pct = p.before ? Math.round(100 * (p.now - p.before) / p.before) : null
   const delta = pct !== null ? h('div.delta' + (pct > 0 ? '.up' : ''), t.paceDelta(pct, p.beforeKind)) : null
-  const hero = h('div.phero', h('span.hero.num', String(p.now)), h('span.unit', t.wpm(p.now).replace(/^\d+ /, '')))
+  const speed = (name: string, n: number, over: string) =>
+    h('div', h('div.eyebrow', name), h('div.phero', h('span.hero.num', String(n)), h('span.unit', t.wpmShort(n).replace(/^\d+ /, ''))), h('small', over))
+  const hero = p.lately
+    ? h('div.ptwo', speed(t.paceNow, p.lately, t.paceNowOver), speed(t.paceUsual, p.now, t.paceUsualOver(p.days)))
+    : h('div.phero', h('span.hero.num', String(p.now)), h('span.unit', t.wpm(p.now).replace(/^\d+ /, '')))
   const sub = h('div.psub', [p.spread ? t.paceSpread(p.spread[0], p.spread[1]) : null, t.paceBasis(t.dur(p.basis))].filter(Boolean).join(' · '))
   const devices = p.devices.length > 1 ? h('div.pdevs', p.devices.map(d =>
     h('div', h('span', DEVICE_LABEL[d.kind]), h('b.num', String(d.wpm), h('small', t.wpmShort(d.wpm).replace(/^\d+/, '')))))) : null
