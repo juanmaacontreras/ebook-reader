@@ -161,9 +161,8 @@
   the function with the real device's token for checks: a download counts as the
   device confirming the book. Cloudflare in front of Supabase caches `*.jpg`
   answers for minutes, a 404 too.
-- **Deploy**: `SUPABASE_ACCESS_TOKEN=<short-lived PAT> npx supabase functions
-  deploy kobo --project-ref uxavtsscsgtcjxfmfwrp --use-api --no-verify-jwt`
-  (CLI in the scratchpad). CI runs `deno check` + `deno test` on it. `index_test.ts` runs the whole function over a database
+- **Deploy**: GitHub does it when it reaches `main` (docs/operations.md, "The functions"). By hand:
+  `SUPABASE_ACCESS_TOKEN=<PAT> npx supabase functions deploy kobo --project-ref uxavtsscsgtcjxfmfwrp --use-api --no-verify-jwt`. CI runs `deno check` + `deno test` on it. `index_test.ts` runs the whole function over a database
   in memory (`fake.ts`). The summary for the Kobo needs the view `reading_hours`: apply `supabase/schema.sql` first (without
   it everything else works and the log says "no summary"). Deployed on 2026-12-28 with `addon.ts`, the view applied. In a script the
   CLI needs `--yes`. `tools/kobo_e2e.py` checks both halves against the real backend, in about 2.5 min: let it finish, it deletes

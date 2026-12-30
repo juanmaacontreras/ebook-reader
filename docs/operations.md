@@ -34,6 +34,17 @@
   `systemctl --user stop atril-tts`.
 - Signing-key backup: `~/.config/atril/signing/`.
 
+## The functions
+
+GitHub deploys them (`build.yml`, job `functions`): on `main`, those that changed since the tag `functions`, after the tests and before the
+Kobo's interface. The token is the secret `SUPABASE_ACCESS_TOKEN` of the environment `supabase`, which only `main` can use; Juanma asked for it
+on 2026-12-30, so as not to give one each time. **It expires on 2027-01-05** (it is in his agenda; the Management API doesn't tell the date, the page
+does). Then the job fails and says so. To renew it: Account → Access Tokens → "Generate new token", limited to the project `atril`, for a year;
+`gh secret set SUPABASE_ACCESS_TOKEN --env supabase` (it reads the value from its input: never in a command), run the workflow again, and change the
+date here and in the agenda. What permissions such a token needs isn't known yet: the first one reaches the whole account.
+
+A change of `schema.sql` is still applied by hand, before merging what needs it.
+
 ## Applying schema changes
 
 `supabase/schema.sql` is idempotent: run the whole file again. It needs either

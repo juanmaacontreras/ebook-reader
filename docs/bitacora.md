@@ -53,8 +53,6 @@ What is read of that row is written in `docs/atril.md` there ("El camino de vuel
 - Secrets (`supabase secrets set`): `BITACORA_URL`, `BITACORA_KEY` (its anon key),
   `BITACORA_BUCKET` (its USER_KEY), `BITACORA_PROFILE` (`default`), `ATRIL_USER` (the
   user's auth id), `BITACORA_CRON_SECRET`.
-- Deploy: `SUPABASE_ACCESS_TOKEN=<short-lived PAT> npx supabase functions deploy bitacora
-  --project-ref uxavtsscsgtcjxfmfwrp --use-api --no-verify-jwt`; the user revokes the
-  token afterwards.
+- Deploy: GitHub does it when it reaches `main` (docs/operations.md, "The functions").
 - Check: `select * from cron.job_run_details order by start_time desc limit 5;` and the
   function's logs; in Bitácora, the row `<USER_KEY>::atril`.

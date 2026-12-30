@@ -509,3 +509,5 @@
   2 h, 12.3 and 3; 3 h, 12.5 and 2; 30 days, 12.4 and 0.4. Two and three hours are nearly a tie: two notices a change sooner.
   The app shows both too, in "Tu ritmo": "Ahora" and "Habitual", each with what it covers (option B, over A = beside "Hoy" as on the Kobo). He
   liked how much B tells and left the choice to Claude: that card is where the detail is, and one number isn't said twice on a screen.
+- **2026-12-30 — The functions deploy themselves.** Juanma: "no me hagas hacerlos de vuelta al pepe siempre", about the Supabase token that each deploy
+  asked him for. It is now a secret in GitHub that only `main` can use ("Si dale, acordate cuando vence nomas"): docs/operations.md, "The functions".
