@@ -3,7 +3,7 @@ name: Build and release
 # Only what changed is built (job `what`), and only main publishes. The apps go in a
 # release of their own, which is what they offer to install (see
 # client/src/platform/updater.ts): number = commit count, tag v<N>. Atril's interface
-# for the Kobo goes in the release `kobo`, always the same one, never the "latest".
+# for the Kobo goes in the release `kobo`, always the same one, never the "latest". The functions go to Supabase.
 on:
   push:
     paths:
@@ -31,6 +31,7 @@ jobs:
       version: ${{ steps.what.outputs.version }}
       app: ${{ steps.what.outputs.app }}
       kobo: ${{ steps.what.outputs.kobo }}
+      functions: ${{ steps.what.outputs.functions }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,7 +52,11 @@ jobs:
             app=$(changed "$base" HEAD -- client/src-tauri client/android client/capacitor.config.ts client/package.json client/package-lock.json .github/workflows/build.yml)
             kobo=$(changed "$base" HEAD -- $kobo .github/workflows/build.yml)
           fi
-          { echo "version=$(git rev-list --count HEAD)"; echo "app=$app"; echo "kobo=$kobo"; } | tee -a "$GITHUB_OUTPUT"
+          # Those that changed since the tag `functions`: the commit that Supabase has.
+          functions=$(for f in supabase/functions/*/; do
+            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || "$(changed refs/tags/functions HEAD -- "$f" ':!*_test.ts' ':!*/fake.ts')"; then basename "$f"; fi
+          done | xargs)
+          { echo "version=$(git rev-list --count HEAD)"; echo "app=$app"; echo "kobo=$kobo"; echo "functions=$functions"; } | tee -a "$GITHUB_OUTPUT"
 
   test:
     runs-on: ubuntu-latest
@@ -199,10 +204,32 @@ jobs:
             kobo/KoboRoot.tgz
             kobo/kobo.json
 
+  # The token is in the environment `supabase`, which only main can use. When it expires this fails and says so: docs/operations.md.
+  functions:
+    if: github.ref == 'refs/heads/main' && needs.what.outputs.functions != ''
+    needs: [what, test]
+    runs-on: ubuntu-latest
+    environment: supabase
+    env:
+      FUNCTIONS: ${{ needs.what.outputs.functions }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --prefix "$RUNNER_TEMP/cli" --no-save supabase@3.8.0 && "$RUNNER_TEMP/cli/node_modules/.bin/supabase" --version
+      - name: Deploy
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          for f in $FUNCTIONS; do
+            "$RUNNER_TEMP/cli/node_modules/.bin/supabase" functions deploy "$f" --project-ref uxavtsscsgtcjxfmfwrp --use-api --no-verify-jwt --yes ||
+              { echo "::error::$f was not deployed. If the token expired, renew it: docs/operations.md, \"The functions\""; exit 1; }
+          done
+      - run: git push -f origin HEAD:refs/tags/functions
+
   # The function (supabase/functions/kobo) takes it from here, whichever it is; the package first, then what says which one it is.
+  # After the functions: an interface never comes out before the server it needs.
   release-kobo:
-    if: github.ref == 'refs/heads/main'
-    needs: [test, kobo]
+    if: github.ref == 'refs/heads/main' && !failure() && !cancelled() && needs.kobo.result == 'success'
+    needs: [test, kobo, functions]
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
