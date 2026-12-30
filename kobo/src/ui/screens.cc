@@ -447,7 +447,12 @@ void wifi(Canvas &c, const Wifi &w) {
 // Today and the last sitting; the week; the book being read. Always in the same places.
 void summary(Canvas &c, const Summary &s) {
     const Type EYE(700, 17), HUGE_(800, 46, -2.2, 1.05), BIG(800, 31, -1, 1.15); header(c, say::summary(), s.back); qreal y = 80, h = s.lasted.isEmpty() ? 110 : 224;
-    c.fill(28, y, 480, h, Card, 24); c.line(say::today(), EYE, 52, y + 18, 200, 24, Muted); c.line(s.today, HUGE_, 52, y + 42, 432, 50, Text);
+    c.fill(28, y, 480, h, Card, 24); c.line(say::today(), EYE, 52, y + 18, 200, 24, Muted); c.line(s.today, HUGE_, 52, y + 42, s.pace ? 290 : 432, 50, Text);
+    if (s.pace) {                              // how fast he reads, in the other corner
+        const Type NUMBER(800, 31, -1, 1.05), UNIT(600, 18); const QString n = QString::number(s.pace); qreal unit = Canvas::width(say::wordsAMinute(), UNIT), w = Canvas::width(n, NUMBER), at = 484 - unit - 6 - w, base = baseline(NUMBER, y + 58);
+        c.line(say::paceNow(), EYE, 344, y + 18, 140, 24, Muted, Right); c.at(n, NUMBER, at, base, w + 2, Text); c.at(say::wordsAMinute(), UNIT, at + w + 6, base, unit + 2, Soft);
+        if (s.usual) c.line(say::usualPace(s.usual), CAPTION, 344, y + 74, 140, 22, Soft, Right);
+    }
     if (!s.lasted.isEmpty()) {
         c.fill(52, y + 108, 432, 2, Track); coverAt(c, s.last, s.cover, 52, y + 123, 58, 87, false);
         qreal n = c.line(s.lasted, Type(800, 21, -.4), 128, y + 142, 356, 48, Text, Right), w = 356 - n - 14;

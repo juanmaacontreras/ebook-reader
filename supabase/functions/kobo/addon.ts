@@ -178,6 +178,57 @@ export function paceOf(rows: { book_id: string | null; pace_words: number; pace_
   return Object.fromEntries([...sum].filter(([, s]) => s[1] >= PACE_SECONDS).map(([l, s]) => [l, Math.round(s[0] / (s[1] / 60))]))
 }
 
+// ---- How fast he reads now, for the summary
+
+export interface Timed { book_id: string | null; device: string | null; device_kind: string | null; started_at: string; ended_at: string; seconds: number; words: number; pace_words: number; pace_seconds: number }
+export interface Speed { now: number; usual: number }                          // words a minute: in the last two hours of reading, and the app's own number
+
+// Two hours: one sitting is some 14 minutes and says little (it misses the next hour's speed by 26 words a minute), one hour misses it
+// by 14, two or three by 12, and two notice a change sooner. Measured on 51 hours of his (docs/decisions.md, 2026-12-30).
+const NOW_SECONDS = 2 * 3600, USUAL_DAYS = 30
+const wpm = (rows: Timed[]) => rows.reduce((n, r) => n + r.pace_words, 0) / (rows.reduce((n, r) => n + r.pace_seconds, 0) / 60)
+
+// The Kobo's reports from before its pages were timed count as in the app (client/src/data/sessions.ts, `withEreaderPace`): those that
+// follow one another are one stretch, with a speed if it is long enough, can be believed and has no timed pages.
+function withStretches(rows: Timed[], lang: (book: string | null) => string): Timed[] {
+  const usual = new Map<string, number>(), timed = rows.filter(r => r.pace_seconds > 0), out = [...timed]
+  for (const l of new Set(timed.map(r => lang(r.book_id)))) { const its = timed.filter(r => lang(r.book_id) === l); if (its.reduce((n, r) => n + r.pace_seconds, 0) >= PACE_SECONDS) usual.set(l, wpm(its)) }
+  type Stretch = { first: Timed; words: number; seconds: number; end: number }
+  const open = new Map<string, Stretch>()
+  const settle = (s: Stretch | undefined) => {
+    if (!s || s.seconds < 5 * 60 || !s.words) return
+    const speed = s.words / (s.seconds / 60), its = usual.get(lang(s.first.book_id)), [least, most] = its ? [its * .4, its * 2.2] : [80, 700]
+    if (speed < Math.max(least, 40) || speed > Math.min(most, 1200)) return
+    if (timed.some(t => t.device_kind === 'ereader' && t.book_id === s.first.book_id && Date.parse(t.started_at) < s.end && Date.parse(t.ended_at) > Date.parse(s.first.started_at))) return
+    out.push({ ...s.first, pace_words: s.words, pace_seconds: s.seconds })
+  }
+  for (const r of rows.filter(r => r.device_kind === 'ereader' && !r.pace_seconds && r.seconds > 0).sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at))) {
+    const key = `${r.device}|${r.book_id}`, end = Date.parse(r.ended_at), lost = !r.words && r.seconds >= 3 * 60, s = open.get(key)
+    if (s && !lost && Date.parse(r.started_at) - s.end <= 90_000) { s.words += r.words; s.seconds += r.seconds; s.end = end; continue }
+    settle(s)
+    if (lost) open.delete(key)
+    else open.set(key, { first: r, words: r.words, seconds: r.seconds, end })
+  }
+  for (const s of open.values()) settle(s)
+  return out
+}
+
+/** How fast he reads now, in the language he read last, on any device. `rows`: those of the last PACE_DAYS. Nothing with too little reading. */
+export function speedOf(rows: Timed[], language: Map<string, string | null>, now: number): Speed | null {
+  const lang = (book: string | null) => langOf(language.get(book ?? ''))
+  const all = withStretches(rows, lang).filter(r => r.book_id && language.has(r.book_id)).sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))
+  const its = all.filter(r => lang(r.book_id) === lang(all[0].book_id)), enough = (l: Timed[]) => l.reduce((n, r) => n + r.pace_seconds, 0) >= PACE_SECONDS
+  if (!enough(its)) return null
+  let words = 0, seconds = 0
+  for (const r of its) {                       // of the one that doesn't fit whole, its share
+    const part = Math.min(r.pace_seconds, NOW_SECONDS - seconds)
+    words += r.pace_words * part / r.pace_seconds; seconds += part
+    if (seconds >= NOW_SECONDS) break
+  }
+  const month = its.filter(r => Date.parse(r.started_at) >= now - USUAL_DAYS * DAY)
+  return { now: Math.round(words / (seconds / 60)), usual: Math.round(wpm(enough(month) ? month : its)) }
+}
+
 export interface KeptWord { text: string; book: string; title: string; chapter: string | null }
 
 // The single words marked in blue, newest first, each once per book: for the Kobo's screen while it sleeps.
@@ -205,6 +256,7 @@ export interface Summary {
   last: { book: string; title: string; author: string; from: string; to: string; seconds: number } | null       // the last time he sat down with a book, on any device; `book` empty: it isn't in Atril
   books: { book: string; seconds: number }[]   // the ones being read, in all
   finished: { count: number }                  // this year
+  pace: Speed | null
   known: Record<string, number>                // the minutes of each book that this Kobo has already told
 }
 
@@ -229,11 +281,12 @@ export function lastSitting(rows: Row[]): Row | null {
 }
 
 export function summaryOf(from: {
-  books: { id: string; title: string; author: string | null; status: string; finished_at: string | null }[]
+  books: { id: string; title: string; author: string | null; language?: string | null; status: string; finished_at: string | null }[]
   device: { book_id: string; kid: string | null; minutes: number | null }[]        // what this Kobo calls them, and what it told
   hours: Hour[]                                // of all books, since Monday
   rows: Row[]                                  // the last ones
   all: Hour[]                                  // of the ones being read, since always
+  timed: Timed[]                               // what tells a speed, of the last PACE_DAYS
 }, now: number, zone: number): Summary {
   const monday = thisMonday(now, zone), dayOf = (t: number) => Math.floor((t - monday) / DAY), today = dayOf(now)
   const date = (t: number) => new Date(t + zone * MINUTE).toISOString().slice(0, 10)
@@ -248,7 +301,7 @@ export function summaryOf(from: {
   return {
     monday: date(monday), days,
     last: s && { book: s.book_id ? name(s.book_id) : '', title: its?.title ?? s.title ?? '', author: its?.author ?? '', from: new Date(s.started_at).toISOString(), to: new Date(s.ended_at).toISOString(), seconds: s.seconds },
-    books, finished: { count: done.length },
+    books, finished: { count: done.length }, pace: speedOf(from.timed, new Map(from.books.map(b => [b.id, b.language ?? null])), now),
     known: Object.fromEntries(from.device.map(d => [name(d.book_id), Number(d.minutes) || 0])),
   }
 }

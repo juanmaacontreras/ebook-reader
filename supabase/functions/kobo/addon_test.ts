@@ -1,7 +1,7 @@
 // deno test supabase/functions/kobo
 import { assertEquals } from 'jsr:@std/assert@1'
 import said from '../../../kobo/test/talk.json' with { type: 'json' }
-import { colorOf, counts, elsewhere, fractionOf, highlightFrom, type Hour, langOf, lastSitting, type Mark, markFor, paceOf, readPackage, readTalk, type Row, sentencePath, summaryOf, thisMonday, wordsKept, type Talk } from './addon.ts'
+import { colorOf, counts, elsewhere, fractionOf, highlightFrom, type Hour, langOf, lastSitting, type Mark, markFor, paceOf, readPackage, readTalk, type Row, sentencePath, speedOf, summaryOf, thisMonday, type Timed, wordsKept, type Talk } from './addon.ts'
 import type { AtrilPosition, KepubMap, Manifest } from './logic.ts'
 
 const map: KepubMap = { v: 1, files: [{ p: 'OEBPS/Text/cap1.xhtml', i: 2, n: 3 }, { p: 'OEBPS/Text/cap2.xhtml', i: 3, n: 2 }] }
@@ -134,13 +134,32 @@ Deno.test('the summary of the reading', () => {
     { id: 'c', title: 'C', author: '', status: 'finished', finished_at: '2026-01-01T02:00:00Z' },        // on New Year's Eve, there
   ]
   const device = [{ book_id: 'm', kid: 'k', minutes: 90 }, { book_id: 'a', kid: null, minutes: null }]
-  const of = (...rows: Row[]) => summaryOf({ books, device, hours: [monte[2], hour(null, '28T04', 5), hour('x', '30T00', 20)], rows, all: monte }, now, -180)
+  const of = (...rows: Row[]) => summaryOf({ books, device, hours: [monte[2], hour(null, '28T04', 5), hour('x', '30T00', 20)], rows, all: monte, timed: [] }, now, -180)
   const s = of(row('m', '30T00:10', 20))
   assertEquals([s.monday, s.days.map(d => d / 60)], ['2026-12-28', [55, 20]])     // 29T01 is Monday 28 there
   assertEquals([s.books, s.finished, s.known], [[{ book: 'k', seconds: 150 * 60 }], { count: 2 }, { k: 90, a: 0 }])
   assertEquals(s.last, { book: 'k', title: 'Montecristo', author: 'Dumas', from: '2026-12-30T00:10:00.000Z', to: '2026-12-30T00:30:00.000Z', seconds: 1200 })
   assertEquals(of(row(null, '30T00:10', 20, { device_kind: 'paper', title: 'Los escarabajos' })).last?.title, 'Los escarabajos')
-  assertEquals(of().last, null)
+  assertEquals([of().last, of().pace], [null, null])
+})
+
+Deno.test('how fast he reads now, and usually', () => {
+  const now = Date.parse('2026-12-30T12:00:00Z'), books = new Map<string, string | null>([['a', 'es'], ['b', 'es-AR'], ['e', 'en']])
+  const read = (book_id: string | null, daysAgo: number, minutes: number, speed: number, more: Partial<Timed> = {}): Timed => {
+    const at = now - daysAgo * 864e5
+    return { book_id, device: 'm', device_kind: 'phone', started_at: new Date(at).toISOString(), ended_at: new Date(at + minutes * 6e4).toISOString(), seconds: minutes * 60, words: 0, pace_words: minutes * speed, pace_seconds: minutes * 60, ...more }
+  }
+  // The last two hours: of the sitting that crosses them, only its share. The usual one, of the last thirty days.
+  assertEquals(speedOf([read('a', 1, 60, 240), read('b', 2, 40, 210), read('a', 3, 60, 180), read('a', 40, 600, 100)], books, now), { now: 220, usual: 210 })
+  assertEquals(speedOf([read('a', 1, 5, 240)], books, now), null)                                      // too little
+  assertEquals(speedOf([read('a', 1, 5, 240), read('a', 50, 10, 180)], books, now), { now: 200, usual: 200 })       // little this month: all there is
+  assertEquals(speedOf([read('e', 1, 20, 150), read('a', 2, 60, 240)], books, now), { now: 150, usual: 150 })       // the language he reads now
+  assertEquals(speedOf([read('x', 1, 60, 300), read(null, 1, 60, 300), read('a', 2, 60, 240)], books, now), { now: 240, usual: 240 })       // not Atril's
+  // The Kobo's reports without timed pages: one after the other make a stretch; where its pages were timed, those say it.
+  const kobo = (minute: number, minutes: number, words: number): Timed => ({ ...read('a', 1 - minute / 1440, minutes, 0), device: 'k', device_kind: 'ereader', words, pace_words: 0, pace_seconds: 0 })
+  assertEquals(speedOf([read('a', 2, 60, 200), kobo(0, 30, 6600), kobo(30, 30, 6600)], books, now), { now: 210, usual: 210 })
+  assertEquals(speedOf([read('a', 2, 60, 200), kobo(0, 30, 6600), read('a', 1, 20, 230, { device: 'k', device_kind: 'ereader' })], books, now), { now: 208, usual: 208 })
+  assertEquals(speedOf([read('a', 2, 60, 200), kobo(0, 4, 900), kobo(10, 30, 60000)], books, now), { now: 200, usual: 200 })       // too short; can't be believed
 })
 
 // The very words that the add-on writes and reads: kobo/test/ checks its side against the same file.
@@ -153,7 +172,7 @@ Deno.test('both sides understand the same request', () => {
   assertEquals(markFor({ id: said.answer.marks[0].id, cfi: 'epubcfi(/6/8!/4/2,/1:0,/1:9)', text: 'sotavento', note: null, section: 3, deleted: false, created_at: '2026-12-20T21:14:00Z' }, said.answer.marks[0].book, map), said.answer.marks[0])
   assertEquals(t.marks[0], { ...said.request.marks[0], note: null, made: '2026-12-28T14:01:00.000Z' })
   assertEquals(Object.keys(said.answer).sort(), ['atril', 'done', 'known', 'library', 'marks', 'more', 'pace', 'places', 'since', 'states', 'summary', 'update', 'words'])
-  assertEquals(Object.keys(said.answer.summary), Object.keys(summaryOf({ books: [], device: [], hours: [], rows: [], all: [] }, now.getTime(), -180)))
+  assertEquals(Object.keys(said.answer.summary), Object.keys(summaryOf({ books: [], device: [], hours: [], rows: [], all: [], timed: [] }, now.getTime(), -180)))
   assertEquals(readPackage(said.answer.update), said.answer.update)
 })
 

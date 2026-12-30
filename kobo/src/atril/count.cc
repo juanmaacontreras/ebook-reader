@@ -34,6 +34,7 @@ Count count(const QVariantMap &told, const QDateTime &now, const QMap<QString, i
     c.last = Sitting::of(told["last"].toMap()); if (here.counts() && (!c.last.counts() || c.last.from <= here.to)) c.last = here;
     if (here.counts() && here.from.date() == today) c.days[c.today] = qMax(c.days[c.today], here.seconds());
     foreach (int s, c.days) c.week += s;
+    QVariantMap pace = told["pace"].toMap(); c.pace = pace["now"].toInt(); c.usual = pace["usual"].toInt();
     if (asked.year() == today.year()) c.finished = told["finished"].toMap()["count"].toInt();
     return c;
 }

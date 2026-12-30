@@ -42,6 +42,7 @@
       "monday": "2026-12-28", "days": [1500],
       "last": { "book": "0c2f6f0e-5a7b-4c1d-9e8f-102030405060", "title": "El conde de Montecristo", "author": "Alexandre Dumas", "from": "2026-12-28T14:00:00.000Z", "to": "2026-12-28T14:25:00.000Z", "seconds": 1500 },
       "books": [{ "book": "0c2f6f0e-5a7b-4c1d-9e8f-102030405060", "seconds": 72000 }], "finished": { "count": 12 },
+      "pace": { "now": 223, "usual": 212 },
       "known": { "0c2f6f0e-5a7b-4c1d-9e8f-102030405060": 640, "1d30701f-6b8c-4d2e-8f90-213141516171": 0 }
     },
     "library": "2026-12-28T14:29:58.1+00:00||2026-12-28T14:30:00+00:00",

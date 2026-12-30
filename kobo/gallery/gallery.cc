@@ -78,7 +78,7 @@ static Ask question(const QString &q, const QString &t, const QString &yes) { As
 static Summary reading() {
     static Book b; b = first(); b.minutes = 20 * 60; static const int WEEK[] = { 52, 38, 70, 45, 64, 0, 0 }; const QDate today(2026, 12, 18); Summary s; s.book = &b; s.last = b; s.cover = cover; s.back = s.open = tap();
     s.today = say::exactly(64); s.when = say::sat(QDateTime(today, QTime(22, 41)), QDateTime(today, QTime(23, 27)), today); s.lasted = say::exactly(46); for (int i = 0; i < 7; i++) s.days << WEEK[i] * 60;
-    s.day = 4; s.week = say::exactly(269); s.read = say::readSoFar(20 * 60); s.finished = 12; return s;
+    s.day = 4; s.week = say::exactly(269); s.read = say::readSoFar(20 * 60); s.finished = 12; s.pace = 223; s.usual = 212; return s;
 }
 // A long title, a Tuesday of much reading, a printed book that isn't in Atril, and a single one finished.
 static Summary early() {
@@ -137,7 +137,7 @@ static QMap<QString, Draw> all() {
     ON("33") { (void)im; message(c, "battery-charging", say::emptyBattery(), say::emptyBatteryText()); };
     ON("35") { (void)im; summary(c, reading()); };
     ON("35b") { (void)im; summary(c, early()); };
-    ON("35c") { (void)im; Summary s = reading(); s.book = 0; s.lasted.clear(); s.days = QVector<int>(7, 0); s.day = 0; s.today = s.week = say::exactly(0); summary(c, s); };
+    ON("35c") { (void)im; Summary s = reading(); s.book = 0; s.lasted.clear(); s.days = QVector<int>(7, 0); s.day = s.pace = 0; s.today = s.week = say::exactly(0); summary(c, s); };
     ON("35d") { (void)im; header(c, say::summary(), tap()); message(c, "chart", say::noReading(), say::noReadingText()); };
     #undef ON
     return s;

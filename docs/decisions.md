@@ -501,3 +501,9 @@
 - **2026-12-29 — Version 8 of the Kobo's interface: the frame in one piece.** On his Kobo the frame of version 7 "va cargando de a
   partecitas" and everything felt slower: it was four updates of the screen, and each waited for the one before. The simulator answers
   at once, so there it couldn't be seen: what a touch costs is **how many updates it sends** (`kobo.py eink`), one for the mark.
+- **2026-12-30 — Version 9 of the Kobo's interface: "Ritmo actual" in its "Resumen".** Juanma wanted to see there how fast he is reading now,
+  not his average ("si mi promedio es 210 pero ahora estoy leyendo a 230 o a 190, me gustaría saber ese"), and doubted that the last sitting
+  would do. **Option B**, beside "Hoy", over A (a card of its own, with lower bars) and C (small, at the foot). It is **the last two hours of
+  reading**, with the app's number (30 days) small under it. Measured on 187 sittings, 51 h: how far each is from the speed of the next hour,
+  and how much it moves from one sitting to the next, in words a minute: last sitting 26 and 32 (its median is 14 min); 1 h, 14 and 6;
+  2 h, 12.3 and 3; 3 h, 12.5 and 2; 30 days, 12.4 and 0.4. Two and three hours are nearly a tie: two notices a change sooner.

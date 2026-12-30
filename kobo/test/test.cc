@@ -183,6 +183,10 @@ static void summary() {
     QVariantMap older = told; older["monday"] = "2026-12-21"; older["days"] = QVariantList() << 1 << 2 << 3 << 4 << 5 << 6 << 7 << 60; c = atril::count(older, at(0, 16, 0), QMap<QString, int>(), MONTE, none); SAME(c.week, 60);
     c = atril::count(QVariantMap(), at(0, 9, 0), own, MONTE, none); SAME(c.week, 0); SAME(c.book, 0); SAME(c.finished, 0); SAME(c.days.size(), 7); OK(!c.last.counts());
 
+    // How fast he reads: as it was told, also days later. A server that doesn't say it, or not enough reading yet: nothing.
+    c = atril::count(told, at(2, 9, 0), own, MONTE, none); SAME(c.pace, 223); SAME(c.usual, 212);
+    QVariantMap quiet = told; quiet["pace"] = QVariant(); c = atril::count(quiet, at(0, 16, 0), own, MONTE, none); SAME(c.pace, 0); SAME(c.usual, 0); quiet.remove("pace"); SAME(atril::count(quiet, at(0, 16, 0), own, MONTE, none).pace, 0);
+
     // A sitting here: the pages one after the other; a while without turning any isn't counted, and a longer one begins another.
     atril::Sitting s; s.page(MONTE, at(0, 22, 0)); SAME(s.seconds(), 0); OK(!s.counts()); s.page(MONTE, at(0, 22, 0, 40)); s.page(MONTE, at(0, 22, 2)); SAME(s.seconds(), 120); s.stops(at(0, 22, 3)); SAME(s.seconds(), 180);
     s.page(MONTE, at(0, 22, 11)); SAME(s.seconds(), 180); s.page(MONTE, at(0, 22, 12)); SAME(s.seconds(), 240); s.stops(at(0, 22, 30)); SAME(s.seconds(), 240); OK(s.to == at(0, 22, 12)); OK(s.from == at(0, 22, 0));
