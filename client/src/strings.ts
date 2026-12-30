@@ -281,6 +281,10 @@ export const t = {
   wpmShort: (n: number) => `${n} ppm`,
   paceDelta: (pct: number, kind: 'months3' | 'start') =>
     `${pct === 0 ? 'Igual' : pct > 0 ? `${pct}% más rápido` : `${-pct}% más lento`} ${kind === 'months3' ? 'que hace 3 meses' : 'que cuando empezaste'}`,
+  paceNow: 'Ahora',
+  paceNowOver: 'últimas 2 h de lectura',
+  paceUsual: 'Habitual',
+  paceUsualOver: (days: number) => `últimos ${days} días`,
   paceWeekly: 'Semana a semana',
   paceSpread: (lo: number, hi: number) => `Casi siempre entre ${lo} y ${hi}`,
   paceBasis: (d: string) => `medido en ${d} de lectura`,

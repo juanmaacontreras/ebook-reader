@@ -469,6 +469,8 @@ mark.q { background:color-mix(in srgb, var(--paused) 30%, transparent); color:in
 .seg.mini { padding:3px; } .seg.mini .s { padding:5px 10px; font-size:12.5px; }
 .phero { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
 .phero .unit { font-size:14px; font-weight:700; color:var(--inkSoft); }
+.ptwo { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:10px; }
+.ptwo small { display:block; margin-top:2px; font-size:12px; font-weight:600; color:var(--muted); }
 .ptrend { font-size:12px; font-weight:700; color:var(--muted); margin:16px 0 6px; }
 .pchart { display:grid; grid-template-columns:auto 1fr; grid-template-rows:130px auto; column-gap:8px; }
 .paxis { display:flex; flex-direction:column; justify-content:space-between; font-size:10.5px; color:var(--muted); font-weight:600; margin:-6px 0; }

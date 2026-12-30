@@ -29,6 +29,13 @@ describe('langPace', () => {
     expect(p).toMatchObject({ now: 240, before: 220, beforeKind: 'start' })
   })
 
+  it('says the speed of the last two hours of reading, once there are two', () => {
+    const p = langPace('es', [s(20, 300, 180), s(3, 60, 200), s(1, 90, 240)], NOW)       // of the one before, only half an hour
+    expect(p).toMatchObject({ lately: 230, now: Math.round((300 * 180 + 60 * 200 + 90 * 240) / 450), days: 30 })
+    expect(langPace('es', [s(3, 60, 200), s(1, 50, 240)], NOW).lately).toBeNull()
+    expect(langPace('es', [s(80, 120, 210), s(1, 5, 300)], NOW)).toMatchObject({ days: 90 })
+  })
+
   it('needs 10 minutes for a number and 20 for a point in the chart', () => {
     const p = langPace('es', [s(10, 5, 250)], NOW)
     expect(p.now).toBeNull()
